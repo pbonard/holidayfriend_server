@@ -32,8 +32,8 @@ data:
   MYSQL_DATABASE: "holidayfriend"
   # holidayfriend-server asks chat whether an invite goes through, on chat's grpc port
   CHAT_GRPC_URL: "http://chat.holidayfriend.svc.cluster.local:50051"
-  # holidayfriend-server asks the vector service for related posts, its grpc port through the service's port 80
-  VECTOR_GRPC_URL: "http://vector.holidayfriend.svc.cluster.local:80"
+  # holidayfriend-server asks the vector service for related posts, on vector's grpc port
+  VECTOR_GRPC_URL: "http://vector.holidayfriend.svc.cluster.local:50051"
   # the vector service reads a changed post from holidayfriend-server's grpc, host:port
   SERVER_GRPC_ADDRESS: "server.holidayfriend.svc.cluster.local:50051"
   # auth consumes holidayfriend.auth, the chat services their holidayfriend.* topics, with the kafka-user and cluster
