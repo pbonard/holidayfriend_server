@@ -143,10 +143,15 @@ async fn main() {
 
     // the gateway sends everything under /api here and keeps the prefix in the path
     let api: Router<AppState> = Router::new()
-        .route("/profile", get(profile::get).put(profile::save))
-        .route("/profile/brief/my", get(profile::get_my_brief))
-        .route("/profile/report", post(profile::report))
-        .route("/profile/view", post(profile::view))
+        .nest(
+            "/profile",
+            Router::new()
+                .route("/", get(profile::get).put(profile::save))
+                .route("/brief", get(profile::get_brief))
+                .route("/brief/my", get(profile::get_my_brief))
+                .route("/report", post(profile::report))
+                .route("/dwell", post(profile::dwell)),
+        )
         .nest(
             "/post",
             Router::new()
@@ -161,6 +166,7 @@ async fn main() {
                 .route("/user", get(post::list_by_user))
                 .route("/related", get(post::list_related))
                 .route("/report", post(post::report))
+                .route("/dwell", post(post::dwell))
                 .route(
                     "/not-interested",
                     get(post::list_not_interested).post(post::not_interested),

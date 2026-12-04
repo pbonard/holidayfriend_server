@@ -396,14 +396,14 @@ pub async fn list_related(
     let found = {
         // given back before the vector service is asked
         let mut conn = pool.get_conn().await.map_err(failed)?;
-        post::select_post(&mut conn, query.id)
+        post::select_role(&mut conn, query.id)
             .await
             .map_err(failed)?
     };
-    let post = found.ok_or((StatusCode::NOT_FOUND, "Post not found"))?;
+    let role = found.ok_or((StatusCode::NOT_FOUND, "Post not found"))?;
     let related = Related {
         id: query.id,
-        role: &post.role,
+        role: &role,
         country,
         city,
     };
@@ -630,6 +630,49 @@ pub async fn list_not_interested(
 /// `POST /post/report`: the person asking reports someone's post, from the more button of its card or its page.
 /// answered once the broker has it. no check that the post exists or who wrote it: the consumer reads the post,
 /// a missing one is dropped there (kafka/consumer.rs)
+/// The viewer stayed on someone's post page, the web says once the page was shown 20 seconds. their own post or one
+/// gone since adds nothing
+pub async fn dwell(
+    UserId(user_id): UserId,
+    State(pool): State<Pool>,
+    State(producer): State<Producer>,
+    Json(IdStruct { id }): Json<IdStruct>,
+) -> Result<StatusCode, (StatusCode, &'static str)> {
+    let failed = |err: mysql_async::Error| {
+        tracing::error!(error = %err, %user_id, post_id = %id, "fail to get a post to dwell on");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to dwell on the post",
+        )
+    };
+    let mut conn = pool.get_conn().await.map_err(failed)?;
+    let Some(author_id) = post::select_author(&mut conn, id).await.map_err(failed)? else {
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    if author_id == user_id {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    producer::send(
+        &producer,
+        kafka::VECTOR_TOPIC,
+        user_id.as_bytes(),
+        Some(taste::payload(Uuid::now_v7(), Target::Post(id), TasteEvent::Dwell).as_bytes()),
+        vec![(
+            kafka::TASK_TYPE_HEADER.to_string(),
+            taste::USER_TASTE_TASK.as_bytes().to_vec(),
+        )],
+    )
+    .await
+    .map_err(|err| {
+        tracing::error!(error = %err, %user_id, post_id = %id, "fail to publish a post dwell");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to dwell on the post",
+        )
+    })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn report(
     UserId(user_id): UserId,
     State(producer): State<Producer>,

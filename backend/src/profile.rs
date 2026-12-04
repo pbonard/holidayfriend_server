@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -183,6 +185,43 @@ pub async fn get_my_brief(
         .ok_or((StatusCode::NOT_FOUND, "Profile not found"))
 }
 
+/// `PublicProfileBrief` in the web app: who a chat is with
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetProfileBriefResponse {
+    id: Uuid,
+    name: String,
+    /// as much as they show, none when they show neither
+    based_in: Option<ProfileBasedIn>,
+}
+
+/// `GET /profile/brief?id=`, the person's name and city as anyone sees them, for the chats. reading it counts for
+/// nothing, unlike their page
+pub async fn get_brief(
+    _: UserId,
+    State(pool): State<Pool>,
+    Query(IdStruct { id }): Query<IdStruct>,
+) -> Result<Json<GetProfileBriefResponse>, (StatusCode, &'static str)> {
+    let failed = |err: mysql_async::Error| {
+        tracing::error!(error = %err, "fail to get a profile brief");
+        (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get profile")
+    };
+    let mut conn = pool.get_conn().await.map_err(failed)?;
+    let mut briefs = profile::select_brief_profiles(&mut conn, HashSet::from([id]))
+        .await
+        .map_err(failed)?;
+    briefs
+        .remove(&id)
+        .map(|brief| {
+            Json(GetProfileBriefResponse {
+                id,
+                name: brief.name,
+                based_in: brief.based_in,
+            })
+        })
+        .ok_or((StatusCode::NOT_FOUND, "Profile not found"))
+}
+
 /// `Profile` in the web app: a person's profile page, as anyone sees it
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -203,10 +242,12 @@ pub struct ProfileResponse {
     fun_fact: String,
 }
 
-/// `GET /profile?id=`. the person's own page shows only what they show others too
+/// `GET /profile?id=`, the person's profile page. the person's own page shows only what they show others too. someone
+/// else's is a TasteEvent::View of them: the chats read GET /profile/brief, so only the page comes here
 pub async fn get(
-    _: UserId,
+    UserId(user_id): UserId,
     State(pool): State<Pool>,
+    State(producer): State<Producer>,
     Query(IdStruct { id }): Query<IdStruct>,
 ) -> Result<Json<ProfileResponse>, (StatusCode, &'static str)> {
     let failed = |err: mysql_async::Error| {
@@ -218,6 +259,23 @@ pub async fn get(
         .await
         .map_err(failed)?
         .ok_or((StatusCode::NOT_FOUND, "Profile not found"))?;
+    // nothing is written with it, so straight to kafka, no outbox. one that fails only leaves their taste a little
+    // behind, the profile is shown all the same
+    if id != user_id
+        && let Err(err) = producer::send(
+            &producer,
+            kafka::VECTOR_TOPIC,
+            user_id.as_bytes(),
+            Some(taste::payload(Uuid::now_v7(), Target::Profile(id), TasteEvent::View).as_bytes()),
+            vec![(
+                kafka::TASK_TYPE_HEADER.to_string(),
+                taste::USER_TASTE_TASK.as_bytes().to_vec(),
+            )],
+        )
+        .await
+    {
+        tracing::warn!(error = %err, %user_id, profile_id = %id, "fail to publish a profile view");
+    }
 
     Ok(Json(ProfileResponse {
         id,
@@ -235,10 +293,8 @@ pub async fn get(
     }))
 }
 
-/// `POST /profile/view`: the person asking opened someone's profile page, a TasteEvent::View of it. the page sends
-/// it, not GET /profile: chats read profiles too. their own page says nothing. nothing is written with it, so
-/// straight to kafka, no outbox
-pub async fn view(
+/// The viewer stayed on someone's profile page, the web says once the page was shown 20 seconds
+pub async fn dwell(
     UserId(user_id): UserId,
     State(producer): State<Producer>,
     Json(IdStruct { id }): Json<IdStruct>,
@@ -250,7 +306,7 @@ pub async fn view(
         &producer,
         kafka::VECTOR_TOPIC,
         user_id.as_bytes(),
-        Some(taste::payload(Uuid::now_v7(), Target::Profile(id), TasteEvent::View).as_bytes()),
+        Some(taste::payload(Uuid::now_v7(), Target::Profile(id), TasteEvent::Dwell).as_bytes()),
         vec![(
             kafka::TASK_TYPE_HEADER.to_string(),
             taste::USER_TASTE_TASK.as_bytes().to_vec(),
@@ -258,10 +314,10 @@ pub async fn view(
     )
     .await
     .map_err(|err| {
-        tracing::error!(error = %err, %user_id, profile_id = %id, "fail to publish a profile view");
+        tracing::error!(error = %err, %user_id, profile_id = %id, "fail to publish a profile dwell");
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to view the profile",
+            "Failed to dwell on the profile",
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
