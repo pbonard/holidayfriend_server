@@ -20,6 +20,8 @@ type fakeService struct {
 
 func (s *fakeService) IndexPost(context.Context, uuid.UUID) error { return nil }
 
+func (s *fakeService) IndexProfile(context.Context, uuid.UUID) error { return nil }
+
 func (s *fakeService) RelatedPosts(context.Context, uuid.UUID, string, string, string, int) ([]uuid.UUID, error) {
 	return s.ids, s.err
 }

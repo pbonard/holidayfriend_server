@@ -68,11 +68,11 @@ pub struct Profile<'a> {
 }
 
 pub async fn upsert(
-    conn: &mut Conn,
+    tx: &mut Transaction<'_>,
     user_id: Uuid,
     profile: &Profile<'_>,
 ) -> mysql_async::Result<()> {
-    conn.exec_drop(
+    tx.exec_drop(
         r"-- sql
     INSERT INTO profile (
         id, name, based_in_country, based_in_city, about_me, grew_up_in, languages,
@@ -156,6 +156,51 @@ pub async fn exists(conn: &mut Conn, user_id: Uuid) -> mysql_async::Result<bool>
         )
         .await?;
     Ok(row.is_some())
+}
+
+/// What of a profile says what a person likes, embedded as their slot 0 taste. not the name, where they're based in,
+/// where they grew up or their decade: those don't say what they like
+pub struct TasteFields {
+    pub about_me: String,
+    pub languages: String,
+    pub obsession: String,
+    pub local_spot: String,
+    pub best_trip: String,
+    pub dream_destination: String,
+    pub fun_fact: String,
+}
+
+type TasteFieldsRow = (String, String, String, String, String, String, String);
+
+/// none when they have no profile
+pub async fn select_taste_fields(
+    conn: &mut Conn,
+    user_id: Uuid,
+) -> mysql_async::Result<Option<TasteFields>> {
+    let row: Option<TasteFieldsRow> = conn
+        .exec_first(
+            r"-- sql
+    SELECT about_me, languages, obsession, local_spot, best_trip, dream_destination, fun_fact
+    FROM profile
+    WHERE id = :user_id",
+            params! {
+                "user_id" => user_id.as_bytes().to_vec(),
+            },
+        )
+        .await?;
+    Ok(row.map(
+        |(about_me, languages, obsession, local_spot, best_trip, dream_destination, fun_fact)| {
+            TasteFields {
+                about_me,
+                languages,
+                obsession,
+                local_spot,
+                best_trip,
+                dream_destination,
+                fun_fact,
+            }
+        },
+    ))
 }
 
 /// Where a person is based in, to place a local's post in their city. what they show doesn't matter here:

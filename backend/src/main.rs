@@ -126,7 +126,7 @@ async fn main() {
         })
     };
 
-    // the posts for the vector service, on their own port next to the http one. a server that can't serve them
+    // the posts and profiles for the vector service, on their own port next to the http one. a server that can't serve them
     // restarts, as one without its consumer does
     let grpc = {
         let shutdown = shutdown.clone();

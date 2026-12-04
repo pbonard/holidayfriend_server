@@ -14,12 +14,18 @@ import (
 )
 
 type fakeService struct {
-	indexed []uuid.UUID
-	err     error
+	indexed         []uuid.UUID
+	indexedProfiles []uuid.UUID
+	err             error
 }
 
 func (s *fakeService) IndexPost(_ context.Context, id uuid.UUID) error {
 	s.indexed = append(s.indexed, id)
+	return s.err
+}
+
+func (s *fakeService) IndexProfile(_ context.Context, userId uuid.UUID) error {
+	s.indexedProfiles = append(s.indexedProfiles, userId)
 	return s.err
 }
 
@@ -56,6 +62,37 @@ func TestHandleIndexesThePostOfTheKey(t *testing.T) {
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), record(id[:])))
 	assert.Equal(t, []uuid.UUID{id}, s.indexed)
 	assert.Empty(t, p.sent)
+}
+
+func TestHandleIndexesThePostOfAnIndexPostTask(t *testing.T) {
+	id := uuid.UUID{15: 1}
+	s := &fakeService{}
+	msg := record(id[:], header(common.TaskTypeHeader, "index-post"))
+	require.NoError(t, (&Consumer{service: s, producer: &fakeProducer{}}).handle(context.Background(), msg))
+	assert.Equal(t, []uuid.UUID{id}, s.indexed)
+	assert.Empty(t, s.indexedProfiles)
+}
+
+func TestHandleIndexesTheProfileOfAnIndexProfileTask(t *testing.T) {
+	userId := uuid.UUID{15: 1}
+	s, p := &fakeService{}, &fakeProducer{}
+	msg := record(userId[:], header(common.TaskTypeHeader, "index-profile"))
+	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
+	assert.Equal(t, []uuid.UUID{userId}, s.indexedProfiles)
+	assert.Empty(t, s.indexed)
+	assert.Empty(t, p.sent)
+}
+
+func TestHandleSendsAFailedProfileToTheRetryJobWithItsTaskType(t *testing.T) {
+	userId := uuid.UUID{15: 1}
+	s, p := &fakeService{err: errors.New("ollama is away")}, &fakeProducer{}
+	msg := record(userId[:], header(common.TaskTypeHeader, "index-profile"))
+	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
+
+	require.Len(t, p.sent, 1)
+	var e common.RetryEvent
+	require.NoError(t, json.Unmarshal(p.sent[0].value, &e))
+	assert.Equal(t, map[string][]byte{common.TaskTypeHeader: []byte("index-profile")}, e.Headers)
 }
 
 func TestHandleDropsAKeyThatIsNotAUuid(t *testing.T) {

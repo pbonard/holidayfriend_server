@@ -4,6 +4,7 @@ pub mod invite;
 pub mod outbox;
 pub mod post;
 pub mod profile;
+pub mod user_taste;
 pub mod verdict;
 
 use mysql_async::{OptsBuilder, Pool};

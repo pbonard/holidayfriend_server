@@ -56,3 +56,21 @@ pub async fn publish_ban(tx: &mut Transaction<'_>, member_id: Uuid) -> mysql_asy
     )
     .await
 }
+
+/// Asks the vector service to embed the user's profile as their slot 0 taste. keyed by the user, so their saves are
+/// indexed in order, and without a payload: the profile is read as it is when it's indexed, so a late retry doesn't
+/// put back an older one
+pub async fn publish_index_profile(
+    tx: &mut Transaction<'_>,
+    user_id: Uuid,
+) -> mysql_async::Result<()> {
+    publish(
+        tx,
+        user_id,
+        user_id,
+        kafka::VECTOR_TOPIC,
+        Some(kafka::INDEX_PROFILE_TASK),
+        "",
+    )
+    .await
+}

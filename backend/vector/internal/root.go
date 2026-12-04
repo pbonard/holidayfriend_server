@@ -23,7 +23,7 @@ import (
 // grpcAddress is where holidayfriend-server asks for related posts, through the service's port 80
 const grpcAddress = ":50051"
 
-// NewServer indexes the posts of the holidayfriend.vector topic and answers which posts are alike, until SIGTERM. it exits
+// NewServer indexes the posts and profiles of the holidayfriend.vector topic and answers which posts are alike, until SIGTERM. it exits
 // when it can't start or the consumer stops by itself: the pod restarts instead
 func NewServer() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{AddSource: true})))
@@ -32,10 +32,13 @@ func NewServer() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// holidayfriend-server has the posts, a changed one is read through its grpc: host:port
-	postClient, err := client.NewPostClient(common.RequiredEnv("SERVER_GRPC_ADDRESS"))
-	exitOnError(err, "fail to make the post client")
-	defer postClient.Close()
+	// holidayfriend-server has the posts and profiles, a changed one is read through its grpc, and keeps the profiles'
+	// taste vectors: host:port
+	serverConn, err := client.NewServerConn(common.RequiredEnv("SERVER_GRPC_ADDRESS"))
+	exitOnError(err, "fail to connect to holidayfriend-server")
+	defer serverConn.Close()
+	postClient := client.NewPostClient(serverConn)
+	profileClient := client.NewProfileClient(serverConn)
 
 	timeoutSeconds, err := strconv.Atoi(common.RequiredEnv("OLLAMA_TIMEOUT_SECONDS"))
 	exitOnError(err, "OLLAMA_TIMEOUT_SECONDS must be a number of seconds")
@@ -50,7 +53,7 @@ func NewServer() {
 	exitOnError(err, "fail to connect to milvus")
 	defer m.Close(context.Background())
 
-	s := service.NewService(postClient, e, m)
+	s := service.NewService(postClient, profileClient, e, m)
 
 	p, err := producer.NewSyncProducer("vector")
 	exitOnError(err, "fail to create the producer")

@@ -18,7 +18,6 @@ type fakePostClient struct{ post *dto.Post }
 func (c *fakePostClient) GetPost(context.Context, uuid.UUID) (*dto.Post, error) {
 	return c.post, nil
 }
-func (c *fakePostClient) Close() error { return nil }
 
 type fakeEmbedding struct{ text string }
 
@@ -83,7 +82,7 @@ func TestIndexPostEmbedsTheTitleAndTheStartOfTheBody(t *testing.T) {
 	}
 	embedding := &fakeEmbedding{}
 	milvus := &fakeMilvus{}
-	require.NoError(t, NewService(&fakePostClient{post: post}, embedding, milvus).IndexPost(context.Background(), post.Id))
+	require.NoError(t, NewService(&fakePostClient{post: post}, &fakeProfileClient{}, embedding, milvus).IndexPost(context.Background(), post.Id))
 
 	assert.Equal(t, "title\n\n"+strings.Repeat("한", embeddedBody), embedding.text)
 	require.NotNil(t, milvus.upserted)
@@ -95,7 +94,7 @@ func TestIndexPostEmbedsTheTitleAndTheStartOfTheBody(t *testing.T) {
 func TestIndexPostDeletesAPostThatIsGone(t *testing.T) {
 	id := uuid.UUID{15: 1}
 	milvus := &fakeMilvus{}
-	require.NoError(t, NewService(&fakePostClient{}, &fakeEmbedding{}, milvus).IndexPost(context.Background(), id))
+	require.NoError(t, NewService(&fakePostClient{}, &fakeProfileClient{}, &fakeEmbedding{}, milvus).IndexPost(context.Background(), id))
 
 	require.NotNil(t, milvus.deleted)
 	assert.Equal(t, id, *milvus.deleted)
@@ -104,7 +103,7 @@ func TestIndexPostDeletesAPostThatIsGone(t *testing.T) {
 
 func TestRelatedPostsAreNoneWhenThePostIsNotIndexed(t *testing.T) {
 	milvus := &fakeMilvus{}
-	found, err := NewService(&fakePostClient{}, &fakeEmbedding{}, milvus).
+	found, err := NewService(&fakePostClient{}, &fakeProfileClient{}, &fakeEmbedding{}, milvus).
 		RelatedPosts(context.Background(), uuid.Nil, "local", "KR", "Seoul", 3)
 	require.NoError(t, err)
 	assert.Empty(t, found)
@@ -113,7 +112,7 @@ func TestRelatedPostsAreNoneWhenThePostIsNotIndexed(t *testing.T) {
 
 func TestRelatedPostsOfTheCityAreEnough(t *testing.T) {
 	milvus := &fakeMilvus{vector: []float32{0.5}, byCity: map[string][]uuid.UUID{"Seoul": ids(1, 2, 3)}}
-	found, err := NewService(&fakePostClient{}, &fakeEmbedding{}, milvus).
+	found, err := NewService(&fakePostClient{}, &fakeProfileClient{}, &fakeEmbedding{}, milvus).
 		RelatedPosts(context.Background(), uuid.Nil, "local", "KR", "Seoul", 3)
 	require.NoError(t, err)
 	assert.Equal(t, ids(1, 2, 3), found)
@@ -126,7 +125,7 @@ func TestRelatedPostsOfTheCountryFillTheRestWithoutTheCitys(t *testing.T) {
 		// the country's include the city's
 		"": ids(2, 1, 3, 4),
 	}}
-	found, err := NewService(&fakePostClient{}, &fakeEmbedding{}, milvus).
+	found, err := NewService(&fakePostClient{}, &fakeProfileClient{}, &fakeEmbedding{}, milvus).
 		RelatedPosts(context.Background(), uuid.Nil, "local", "KR", "Seoul", 3)
 	require.NoError(t, err)
 	assert.Equal(t, ids(1, 2, 3), found)
@@ -140,7 +139,7 @@ func (m *failingMilvus) FindVector(context.Context, uuid.UUID) ([]float32, error
 }
 
 func TestRelatedPostsFailWithMilvus(t *testing.T) {
-	_, err := NewService(&fakePostClient{}, &fakeEmbedding{}, &failingMilvus{}).
+	_, err := NewService(&fakePostClient{}, &fakeProfileClient{}, &fakeEmbedding{}, &failingMilvus{}).
 		RelatedPosts(context.Background(), uuid.Nil, "local", "KR", "Seoul", 3)
 	assert.Error(t, err)
 }

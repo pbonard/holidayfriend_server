@@ -21,3 +21,14 @@ type Post struct {
 	Body   string
 	Places []Place
 }
+
+// Profile is what of a profile says what a person likes, each "" when unanswered
+type Profile struct {
+	AboutMe          string
+	Languages        string
+	Obsession        string
+	LocalSpot        string
+	BestTrip         string
+	DreamDestination string
+	FunFact          string
+}

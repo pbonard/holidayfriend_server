@@ -13,18 +13,18 @@ import (
 const embeddedBody = 2_000
 
 func (s *service) IndexPost(ctx context.Context, id uuid.UUID) error {
-	post, err := s.post.GetPost(ctx, id)
+	post, err := s.postClient.GetPost(ctx, id)
 	if err != nil {
 		return err
 	}
 	if post == nil {
-		return s.milvus.DeletePost(ctx, id)
+		return s.milvusClient.DeletePost(ctx, id)
 	}
-	vector, err := s.embedding.Embed(ctx, embeddedText(post.Title, post.Body))
+	vector, err := s.embeddingClient.Embed(ctx, embeddedText(post.Title, post.Body))
 	if err != nil {
 		return err
 	}
-	return s.milvus.UpsertPost(ctx, client.NewIndexedPost(*post, vector))
+	return s.milvusClient.UpsertPost(ctx, client.NewIndexedPost(*post, vector))
 }
 
 // embeddedText is not its cities: a search filters by them, and two posts aren't alike for being in the same one
@@ -37,18 +37,18 @@ func embeddedText(title, body string) string {
 }
 
 func (s *service) RelatedPosts(ctx context.Context, id uuid.UUID, role, country, city string, limit int) ([]uuid.UUID, error) {
-	vector, err := s.milvus.FindVector(ctx, id)
+	vector, err := s.milvusClient.FindVector(ctx, id)
 	if err != nil || vector == nil {
 		return nil, err
 	}
 	relatedTo := client.Related{Vector: vector, Role: role, Country: country, City: city}
-	ids, err := s.milvus.SearchRelated(ctx, relatedTo, id, limit)
+	ids, err := s.milvusClient.SearchRelated(ctx, relatedTo, id, limit)
 	if err != nil || len(ids) >= limit {
 		return ids, err
 	}
 	relatedTo.City = ""
 	// the country's include the city's found already, so it's asked for as many and those are skipped
-	rest, err := s.milvus.SearchRelated(ctx, relatedTo, id, limit)
+	rest, err := s.milvusClient.SearchRelated(ctx, relatedTo, id, limit)
 	if err != nil {
 		return nil, err
 	}

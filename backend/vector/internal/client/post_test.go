@@ -36,10 +36,10 @@ func postClientOf(t *testing.T, posts map[uuid.UUID]*proto.Post) PostClient {
 	go server.Serve(lis)
 	t.Cleanup(server.Stop)
 
-	c, err := NewPostClient(lis.Addr().String())
+	conn, err := NewServerConn(lis.Addr().String())
 	require.NoError(t, err)
-	t.Cleanup(func() { c.Close() })
-	return c
+	t.Cleanup(func() { conn.Close() })
+	return NewPostClient(conn)
 }
 
 func TestGetPostReadsThePostWithItsCities(t *testing.T) {
