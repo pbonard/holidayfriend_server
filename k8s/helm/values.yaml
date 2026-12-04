@@ -9,7 +9,7 @@ circuitBreaker:
 
 apps:
   server:
-    image: "holidayfriend/server:7b338e6"
+    image: "holidayfriend/server:0b68057"
     # longer than the / of web-route, so the gateway sends this path here instead of to the web app
     routePath: /api
     # MYSQL_USERNAME and MYSQL_PASSWORD
