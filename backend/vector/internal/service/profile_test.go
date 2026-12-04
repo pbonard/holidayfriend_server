@@ -26,6 +26,7 @@ type deletedTaste struct {
 type appliedTaste struct {
 	userId, eventId uuid.UUID
 	postVector      []float32
+	profileUserId   uuid.UUID
 	weight          float32
 }
 
@@ -41,7 +42,12 @@ func (c *fakeProfileClient) GetProfile(context.Context, uuid.UUID) (*dto.Profile
 }
 
 func (c *fakeProfileClient) ApplyTaste(_ context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error {
-	c.applied = append(c.applied, appliedTaste{userId, eventId, postVector, weight})
+	c.applied = append(c.applied, appliedTaste{userId: userId, eventId: eventId, postVector: postVector, weight: weight})
+	return nil
+}
+
+func (c *fakeProfileClient) ApplyProfileTaste(_ context.Context, userId, eventId, profileUserId uuid.UUID, weight float32) error {
+	c.applied = append(c.applied, appliedTaste{userId: userId, eventId: eventId, profileUserId: profileUserId, weight: weight})
 	return nil
 }
 

@@ -210,10 +210,12 @@ type ApplyTasteRequest struct {
 	UserId []byte `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
 	// the 16 bytes of the event's uuid v7, holidayfriend-server's own: what makes a replay of it do nothing
 	EventId []byte `protobuf:"bytes,2,opt,name=eventId,proto3" json:"eventId,omitempty"`
-	// the post's, the embedding model's 1024 numbers
+	// the post's, the embedding model's 1024 numbers. empty with profileUserId
 	PostVector []float32 `protobuf:"fixed32,3,rep,packed,name=postVector,proto3" json:"postVector,omitempty"`
-	// how much what they did with the post says what they like
-	Weight        float32 `protobuf:"fixed32,4,opt,name=weight,proto3" json:"weight,omitempty"`
+	// how much what they did with it says what they like
+	Weight float32 `protobuf:"fixed32,4,opt,name=weight,proto3" json:"weight,omitempty"`
+	// the 16 bytes of the user id of a profile, in place of postVector: holidayfriend-server reads its slot 0 taste
+	ProfileUserId []byte `protobuf:"bytes,5,opt,name=profileUserId,proto3" json:"profileUserId,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -274,6 +276,13 @@ func (x *ApplyTasteRequest) GetWeight() float32 {
 		return x.Weight
 	}
 	return 0
+}
+
+func (x *ApplyTasteRequest) GetProfileUserId() []byte {
+	if x != nil {
+		return x.ProfileUserId
+	}
+	return nil
 }
 
 type ApplyTasteResponse struct {
@@ -524,14 +533,15 @@ const file_profile_proto_rawDesc = "" +
 	"\tlocalSpot\x18\x04 \x01(\tR\tlocalSpot\x12\x1a\n" +
 	"\bbestTrip\x18\x05 \x01(\tR\bbestTrip\x12*\n" +
 	"\x10dreamDestination\x18\x06 \x01(\tR\x10dreamDestination\x12\x18\n" +
-	"\afunFact\x18\a \x01(\tR\afunFact\"}\n" +
+	"\afunFact\x18\a \x01(\tR\afunFact\"\xa3\x01\n" +
 	"\x11ApplyTasteRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\fR\x06userId\x12\x18\n" +
 	"\aeventId\x18\x02 \x01(\fR\aeventId\x12\x1e\n" +
 	"\n" +
 	"postVector\x18\x03 \x03(\x02R\n" +
 	"postVector\x12\x16\n" +
-	"\x06weight\x18\x04 \x01(\x02R\x06weight\"\x14\n" +
+	"\x06weight\x18\x04 \x01(\x02R\x06weight\x12$\n" +
+	"\rprofileUserId\x18\x05 \x01(\fR\rprofileUserId\"\x14\n" +
 	"\x12ApplyTasteResponse\"n\n" +
 	"\x10SaveTasteRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\fR\x06userId\x12\x12\n" +

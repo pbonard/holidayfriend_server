@@ -33,10 +33,18 @@ type Profile struct {
 	FunFact          string
 }
 
-// UserTasteEvent is what the user did with the post, by how much it says what they like
+// UserTasteEvent is what the user did with a post or someone's profile, by how much it says what they like
 type UserTasteEvent struct {
 	// holidayfriend-server's, made once for the event: the same in a replay or the retry job's copy
 	EventId uuid.UUID `json:"eventId"`
-	PostId  uuid.UUID `json:"postId"`
-	Weight  float32   `json:"weight"`
+	// a post's id, or the user id of a profile, as IdType says
+	Id     uuid.UUID `json:"id"`
+	IdType string    `json:"idType"`
+	Weight float32   `json:"weight"`
 }
+
+// the IdTypes of a UserTasteEvent, holidayfriend-server's taste::Target
+const (
+	IdTypePost    = "post"
+	IdTypeProfile = "profile"
+)

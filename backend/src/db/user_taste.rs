@@ -72,6 +72,25 @@ pub async fn delete_old_events(tx: &mut Transaction<'_>, user_id: Uuid) -> mysql
     .await
 }
 
+/// The vector of the user's slot, none when it isn't there
+pub async fn select_vector(
+    conn: &mut impl Queryable,
+    user_id: Uuid,
+    slot: u8,
+) -> mysql_async::Result<Option<Vec<f32>>> {
+    let vector: Option<Vec<u8>> = conn
+        .exec_first(
+            r"-- sql
+    SELECT vector FROM user_taste WHERE user_id = :user_id AND slot = :slot",
+            params! {
+                "user_id" => user_id.as_bytes().to_vec(),
+                slot,
+            },
+        )
+        .await?;
+    Ok(vector.as_deref().map(from_bytes))
+}
+
 /// The user's behavioral tastes, locked until the transaction ends: another of their events waits for this one's
 /// to be saved. the age by the database's clock, the one that wrote updated_at
 pub async fn select_behavioral_for_update(

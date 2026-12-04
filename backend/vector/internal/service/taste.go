@@ -1,6 +1,7 @@
 package service
 
 import (
+	"backend/vector/internal/dto"
 	"context"
 	"errors"
 
@@ -12,8 +13,12 @@ import (
 var errNotIndexedYet = errors.New("the post isn't indexed yet")
 
 // UpdateTaste only finds the post's vector: holidayfriend-server moves the slots, in the transaction that marks the
-// event applied
-func (s *service) UpdateTaste(ctx context.Context, userId, eventId, postId uuid.UUID, eventWeight float32) error {
+// event applied. a profile's vector is holidayfriend-server's own, its slot 0, it reads it itself
+func (s *service) UpdateTaste(ctx context.Context, userId uuid.UUID, event dto.UserTasteEvent) error {
+	if event.IdType == dto.IdTypeProfile {
+		return s.profileClient.ApplyProfileTaste(ctx, userId, event.EventId, event.Id, event.Weight)
+	}
+	postId := event.Id
 	postVector, err := s.milvusClient.FindVector(ctx, postId)
 	if err != nil {
 		return err
@@ -29,5 +34,5 @@ func (s *service) UpdateTaste(ctx context.Context, userId, eventId, postId uuid.
 		}
 		return errNotIndexedYet
 	}
-	return s.profileClient.ApplyTaste(ctx, userId, eventId, postVector, eventWeight)
+	return s.profileClient.ApplyTaste(ctx, userId, event.EventId, postVector, event.Weight)
 }

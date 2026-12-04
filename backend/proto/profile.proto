@@ -42,10 +42,12 @@ message ApplyTasteRequest {
   bytes userId = 1;
   // the 16 bytes of the event's uuid v7, holidayfriend-server's own: what makes a replay of it do nothing
   bytes eventId = 2;
-  // the post's, the embedding model's 1024 numbers
+  // the post's, the embedding model's 1024 numbers. empty with profileUserId
   repeated float postVector = 3;
-  // how much what they did with the post says what they like
+  // how much what they did with it says what they like
   float weight = 4;
+  // the 16 bytes of the user id of a profile, in place of postVector: holidayfriend-server reads its slot 0 taste
+  bytes profileUserId = 5;
 }
 
 message ApplyTasteResponse {}

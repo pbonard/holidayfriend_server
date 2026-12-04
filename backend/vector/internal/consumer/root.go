@@ -162,7 +162,7 @@ func (c *Consumer) handle(ctx context.Context, message *sarama.ConsumerMessage) 
 			slog.Error("fail to parse user taste", "value", string(message.Value), "userId", id)
 			return nil
 		}
-		err = c.service.UpdateTaste(ctx, id, taste.EventId, taste.PostId, taste.Weight)
+		err = c.service.UpdateTaste(ctx, id, taste)
 	default:
 		err = c.service.IndexPost(ctx, id)
 	}
@@ -193,7 +193,8 @@ func parseUserTaste(value []byte) (dto.UserTasteEvent, bool) {
 		return dto.UserTasteEvent{}, false
 	}
 	weight := float64(taste.Weight)
-	if taste.EventId == uuid.Nil || taste.PostId == uuid.Nil || !(weight > 0) || math.IsInf(weight, 0) {
+	knownType := taste.IdType == dto.IdTypePost || taste.IdType == dto.IdTypeProfile
+	if taste.EventId == uuid.Nil || taste.Id == uuid.Nil || !knownType || !(weight > 0) || math.IsInf(weight, 0) {
 		return dto.UserTasteEvent{}, false
 	}
 	return taste, true

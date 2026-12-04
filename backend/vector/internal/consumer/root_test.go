@@ -2,6 +2,7 @@ package consumer
 
 import (
 	"backend/common"
+	"backend/vector/internal/dto"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,12 +32,12 @@ func (s *fakeService) IndexProfile(_ context.Context, userId uuid.UUID) error {
 }
 
 type updatedTaste struct {
-	userId, eventId, postId uuid.UUID
-	weight                  float32
+	userId uuid.UUID
+	event  dto.UserTasteEvent
 }
 
-func (s *fakeService) UpdateTaste(_ context.Context, userId, eventId, postId uuid.UUID, weight float32) error {
-	s.updatedTastes = append(s.updatedTastes, updatedTaste{userId, eventId, postId, weight})
+func (s *fakeService) UpdateTaste(_ context.Context, userId uuid.UUID, event dto.UserTasteEvent) error {
+	s.updatedTastes = append(s.updatedTastes, updatedTaste{userId, event})
 	return s.err
 }
 
@@ -172,10 +173,19 @@ func userTasteRecord(userId uuid.UUID, value string) *sarama.ConsumerMessage {
 func TestHandleUpdatesTheTasteOfAUserTasteTask(t *testing.T) {
 	userId, eventId, postId := uuid.UUID{15: 1}, uuid.UUID{15: 3}, uuid.UUID{15: 2}
 	s, p := &fakeService{}, &fakeProducer{}
-	msg := userTasteRecord(userId, `{"eventId":"`+eventId.String()+`","postId":"`+postId.String()+`","weight":0.15}`)
+	msg := userTasteRecord(userId, `{"eventId":"`+eventId.String()+`","idType":"post","id":"`+postId.String()+`","weight":0.15}`)
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
-	assert.Equal(t, []updatedTaste{{userId: userId, eventId: eventId, postId: postId, weight: 0.15}}, s.updatedTastes)
+	assert.Equal(t, []updatedTaste{{userId, dto.UserTasteEvent{EventId: eventId, Id: postId, IdType: dto.IdTypePost, Weight: 0.15}}}, s.updatedTastes)
 	assert.Empty(t, s.indexed)
+	assert.Empty(t, p.sent)
+}
+
+func TestHandleUpdatesTheTasteOfAProfile(t *testing.T) {
+	userId, eventId, profileId := uuid.UUID{15: 1}, uuid.UUID{15: 3}, uuid.UUID{15: 4}
+	s, p := &fakeService{}, &fakeProducer{}
+	msg := userTasteRecord(userId, `{"eventId":"`+eventId.String()+`","idType":"profile","id":"`+profileId.String()+`","weight":1}`)
+	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
+	assert.Equal(t, []updatedTaste{{userId, dto.UserTasteEvent{EventId: eventId, Id: profileId, IdType: dto.IdTypeProfile, Weight: 1}}}, s.updatedTastes)
 	assert.Empty(t, p.sent)
 }
 
@@ -184,10 +194,13 @@ func TestHandleDropsAUserTasteItCannotRead(t *testing.T) {
 	for _, value := range []string{
 		``,
 		`not json`,
-		`{"eventId":"` + eventId + `","weight":1}`,
-		`{"postId":"` + postId + `","weight":1}`,
-		`{"eventId":"` + eventId + `","postId":"` + postId + `"}`,
-		`{"eventId":"` + eventId + `","postId":"` + postId + `","weight":-1}`,
+		`{"eventId":"` + eventId + `","idType":"post","weight":1}`,
+		`{"idType":"post","id":"` + postId + `","weight":1}`,
+		// no type, or one it doesn't know
+		`{"eventId":"` + eventId + `","id":"` + postId + `","weight":1}`,
+		`{"eventId":"` + eventId + `","idType":"city","id":"` + postId + `","weight":1}`,
+		`{"eventId":"` + eventId + `","idType":"post","id":"` + postId + `"}`,
+		`{"eventId":"` + eventId + `","idType":"post","id":"` + postId + `","weight":-1}`,
 	} {
 		s, p := &fakeService{}, &fakeProducer{}
 		require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), userTasteRecord(uuid.UUID{15: 1}, value)))
@@ -198,7 +211,7 @@ func TestHandleDropsAUserTasteItCannotRead(t *testing.T) {
 }
 
 func TestHandleSendsAFailedUserTasteToTheRetryJobWithItsValue(t *testing.T) {
-	value := `{"eventId":"` + uuid.UUID{15: 3}.String() + `","postId":"` + uuid.UUID{15: 2}.String() + `","weight":1}`
+	value := `{"eventId":"` + uuid.UUID{15: 3}.String() + `","idType":"post","id":"` + uuid.UUID{15: 2}.String() + `","weight":1}`
 	s, p := &fakeService{err: errors.New("the post isn't indexed yet")}, &fakeProducer{}
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), userTasteRecord(uuid.UUID{15: 1}, value)))
 

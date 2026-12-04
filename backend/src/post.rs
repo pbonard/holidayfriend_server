@@ -5,7 +5,7 @@ use axum::{
     extract::{Query, State},
     http::StatusCode,
 };
-use mysql_async::{Conn, Pool, TxOpts};
+use mysql_async::{Pool, TxOpts};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -25,7 +25,7 @@ use crate::{
     },
     moderation_client::ModerationClient,
     place::Place,
-    taste::TasteEvent,
+    taste::{self, Target, TasteEvent},
     vector_client::{Related, VectorClient},
 };
 
@@ -170,9 +170,15 @@ pub async fn create(
         .await
         .map_err(failed)?;
     // on the post's shard, with it
-    outbox::publish_user_taste(&mut tx, user_id, post_id, post_id, TasteEvent::OwnPost)
-        .await
-        .map_err(failed)?;
+    outbox::publish_user_taste(
+        &mut tx,
+        user_id,
+        post_id,
+        Target::Post(post_id),
+        TasteEvent::OwnPost,
+    )
+    .await
+    .map_err(failed)?;
     tx.commit().await.map_err(failed)?;
 
     Ok((StatusCode::CREATED, Json(IdStruct { id: post_id })))
@@ -245,7 +251,7 @@ pub async fn update(
             .map_err(failed)?;
     }
     // on the post's shard, with it
-    outbox::publish_user_taste(&mut tx, user_id, id, id, TasteEvent::OwnPost)
+    outbox::publish_user_taste(&mut tx, user_id, id, Target::Post(id), TasteEvent::OwnPost)
         .await
         .map_err(failed)?;
     tx.commit().await.map_err(failed)?;
@@ -535,6 +541,7 @@ pub struct PostDetail {
 pub async fn get(
     UserId(user_id): UserId,
     State(pool): State<Pool>,
+    State(producer): State<Producer>,
     Query(IdStruct { id }): Query<IdStruct>,
 ) -> Result<Json<PostDetail>, (StatusCode, &'static str)> {
     let failed = |err: mysql_async::Error| {
@@ -550,8 +557,24 @@ pub async fn get(
         .await
         .map_err(failed)?;
     let author = authors.get(&post.user_id);
-    if post.user_id != user_id {
-        publish_view(&mut conn, user_id, post.id).await;
+    // nothing is written with it, so straight to kafka, no outbox. one that fails only leaves their taste a little
+    // behind, the post is shown all the same
+    if post.user_id != user_id
+        && let Err(err) = producer::send(
+            &producer,
+            kafka::VECTOR_TOPIC,
+            user_id.as_bytes(),
+            Some(
+                taste::payload(Uuid::now_v7(), Target::Post(post.id), TasteEvent::View).as_bytes(),
+            ),
+            vec![(
+                kafka::TASK_TYPE_HEADER.to_string(),
+                taste::USER_TASTE_TASK.as_bytes().to_vec(),
+            )],
+        )
+        .await
+    {
+        tracing::warn!(error = %err, %user_id, post_id = %post.id, "fail to publish a post view");
     }
 
     Ok(Json(PostDetail {
@@ -564,20 +587,6 @@ pub async fn get(
         author_based_in: author.and_then(|author| author.based_in.clone()),
         places: post.places,
     }))
-}
-
-/// A view's TasteEvent::View, alone in its transaction on the viewer's shard. one that fails only leaves their taste a
-/// little behind, the post is shown all the same
-async fn publish_view(conn: &mut Conn, user_id: Uuid, post_id: Uuid) {
-    let published = async {
-        let mut tx = conn.start_transaction(TxOpts::default()).await?;
-        outbox::publish_user_taste(&mut tx, user_id, user_id, post_id, TasteEvent::View).await?;
-        tx.commit().await
-    }
-    .await;
-    if let Err(err) = published {
-        tracing::warn!(error = %err, %user_id, %post_id, "fail to publish a post view");
-    }
 }
 
 /// `POST /post/not-interested`: the person asking hides the post from their feed, from the more button of its

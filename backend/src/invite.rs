@@ -23,7 +23,7 @@ use crate::{
         producer::{self, Producer},
     },
     moderation_client::ModerationClient,
-    taste::{self, TasteEvent},
+    taste::{self, Target, TasteEvent},
 };
 
 const MAX_MESSAGE: usize = 300;
@@ -42,7 +42,8 @@ const CHAT_MESSAGE_TOPIC: &str = "chat-message";
 pub struct CreateInviteRequest {
     to_user_id: Uuid,
     message: String,
-    /// the post it's sent from, none from a profile: a sent one is a TasteEvent::Invite of it
+    /// the post it's sent from, none from a profile: a sent one is a TasteEvent::Invite of the post too, see
+    /// taste_targets
     #[serde(default)]
     post_id: Option<Uuid>,
 }
@@ -66,7 +67,7 @@ impl CreateInviteRequest {
 /// is at least RESEND_AFTER_DAYS old, accepted, declined or not. then it's sent again in its place. chat decides
 /// first: one blocked by the invitee isn't sent, and one whose sender still has the chat writes there instead.
 /// Errors are plain text, the web app's axios interceptor shows them as they are.
-/// One sent from a post is a TasteEvent::Invite of it, through the outbox in the transaction that sends it
+/// A TasteEvent::Invite of each of taste_targets, through the outbox in the transaction that sends it
 pub async fn send(
     UserId(from_user_id): UserId,
     State(pool): State<Pool>,
@@ -103,24 +104,26 @@ pub async fn send(
             tracing::error!(error = %err, "fail to check invite with chat");
             (StatusCode::INTERNAL_SERVER_ERROR, "Failed to invite")
         })?;
+    let targets = taste_targets(invite.post_id, invite.to_user_id);
     if check.blocked {
         // nothing is sent, but the sender gets the answer of a sent one, as with a message to who blocked them, so
         // they can't tell. they wanted to meet them all the same, and their taste isn't shown to anyone. nothing is
         // written, so straight to kafka, no outbox. a failure is only logged: a 500 here only would tell them
-        if let Some(post_id) = invite.post_id
-            && let Err(err) = producer::send(
+        for target in targets {
+            if let Err(err) = producer::send(
                 &producer,
                 kafka::VECTOR_TOPIC,
                 from_user_id.as_bytes(),
-                Some(taste::payload(Uuid::now_v7(), post_id, TasteEvent::Invite).as_bytes()),
+                Some(taste::payload(Uuid::now_v7(), target, TasteEvent::Invite).as_bytes()),
                 vec![(
                     kafka::TASK_TYPE_HEADER.to_string(),
                     taste::USER_TASTE_TASK.as_bytes().to_vec(),
                 )],
             )
             .await
-        {
-            tracing::warn!(error = %err, %post_id, "fail to send the taste of a blocked invite");
+            {
+                tracing::warn!(error = %err, ?target, "fail to send the taste of a blocked invite");
+            }
         }
         return Ok(StatusCode::CREATED);
     }
@@ -162,12 +165,12 @@ pub async fn send(
         // there's one already, too recent to send again
         return Err((StatusCode::CONFLICT, ALREADY_INVITED));
     }
-    if let Some(post_id) = invite.post_id {
+    for target in targets {
         outbox::publish_user_taste(
             &mut tx,
             from_user_id,
             invite.to_user_id,
-            post_id,
+            target,
             TasteEvent::Invite,
         )
         .await
@@ -175,6 +178,16 @@ pub async fn send(
     }
     tx.commit().await.map_err(failed)?;
     Ok(StatusCode::CREATED)
+}
+
+/// What an invite says the sender likes: the invitee's profile, and the post it's sent from when it is. each its
+/// own event of the whole weight: the two vectors may be of different tastes, each moves the one it's like
+fn taste_targets(post_id: Option<Uuid>, to_user_id: Uuid) -> Vec<Target> {
+    post_id
+        .map(Target::Post)
+        .into_iter()
+        .chain([Target::Profile(to_user_id)])
+        .collect()
 }
 
 /// `InviteListItem` in the web app: one invite sent to the person asking
@@ -270,7 +283,8 @@ pub async fn decline(
 /// `POST /invite/accept`: the person asking accepts an invite sent to them, and its message becomes the first
 /// message of their chat with its sender. the chat gets it through the outbox in the transaction that accepts it,
 /// so it's sent exactly when the invite is accepted: not when accepting fails, and not twice when it's accepted again.
-/// the invite and its outbox row are on the shard of to_user_id, so it's one shard's transaction
+/// so is a TasteEvent::Accept of the sender's profile. the invite and its outbox rows are on the shard of
+/// to_user_id, so it's one shard's transaction
 pub async fn accept(
     UserId(user_id): UserId,
     State(pool): State<Pool>,
@@ -329,6 +343,16 @@ pub async fn accept(
         CHAT_MESSAGE_TOPIC,
         None,
         &payload,
+    )
+    .await
+    .map_err(failed)?;
+    // the invite doesn't keep the post it was sent from, so the sender's profile
+    outbox::publish_user_taste(
+        &mut tx,
+        user_id,
+        user_id,
+        Target::Profile(from_user_id),
+        TasteEvent::Accept,
     )
     .await
     .map_err(failed)?;
@@ -464,6 +488,20 @@ mod tests {
             message: "Hey! I'm visiting Tokyo next month".into(),
             post_id: None,
         }
+    }
+
+    #[test]
+    fn one_from_a_post_is_of_the_post_and_the_invitees_profile() {
+        let post_id = Uuid::from_u128(7);
+        assert_eq!(
+            taste_targets(Some(post_id), them()),
+            [Target::Post(post_id), Target::Profile(them())]
+        );
+    }
+
+    #[test]
+    fn one_from_a_profile_is_of_the_profile() {
+        assert_eq!(taste_targets(None, them()), [Target::Profile(them())]);
     }
 
     #[test]
