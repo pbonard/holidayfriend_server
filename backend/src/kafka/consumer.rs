@@ -1,6 +1,6 @@
 //! The topic's consumer, as onlineconversation's consumer package: what each record means, by its "taskType"
-//! header. a report is evaluated, a changed post indexed, and either is handed to the retry job when it can't be. the
-//! polling, the workers and the commits are consumer_group's
+//! header. a report is evaluated, or handed to the retry job when it can't be. the polling, the workers and the
+//! commits are consumer_group's. a changed post is indexed by the vector service, from its own topic
 use std::{collections::HashMap, time::SystemTime};
 
 use axum::extract::FromRef;
@@ -12,8 +12,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    INDEX_POST_TASK, REPORT_INVITE_TASK, REPORT_POST_TASK, REPORT_PROFILE_TASK, TASK_TYPE_HEADER,
-    TOPIC,
+    REPORT_INVITE_TASK, REPORT_POST_TASK, REPORT_PROFILE_TASK, TASK_TYPE_HEADER, TOPIC,
     consumer_group::{self, ConsumerGroupHandler},
     producer::{self, Producer},
 };
@@ -114,16 +113,6 @@ async fn handle(state: &AppState, record: &ConsumerRecord<Vec<u8>, Vec<u8>>) -> 
         Some(REPORT_PROFILE_TASK) => {
             crate::profile::manage_report(&Pool::from_ref(state), &state.moderation, kafka_key)
                 .await
-        }
-        // only the key: the post is read as it is now, and a deleted one's value is null
-        Some(INDEX_POST_TASK) => {
-            crate::post::index(
-                &Pool::from_ref(state),
-                &state.embedding,
-                &state.milvus,
-                kafka_key,
-            )
-            .await
         }
         task_type => {
             tracing::warn!(task_type, "skip a record of an unknown task type");

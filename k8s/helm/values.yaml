@@ -13,9 +13,22 @@ apps:
     port: 8080
     # longer than the / of web-route, so the gateway sends this path here instead of to the web app
     routePath: /api
+    # the vector service reads a changed post here (backend/src/grpc_server.rs), inside the cluster only
+    grpcPort: 50051
     # MYSQL_USERNAME and MYSQL_PASSWORD
     mysql: true
     # the kafka-user and cluster ca certs: post reports go through the holidayfriend topic
     kafka: true
     memoryRequests: "64Mi"
     memoryLimits: "128Mi"
+  # indexes the posts of the holidayfriend.vector topic in milvus and answers server's RelatedPosts over grpc
+  # (backend/vector). no routePath: only server calls it, through this service's port 80. no mysql: it reads a
+  # changed post through server's grpc
+  vector:
+    image: "holidayfriend/vector:latest"
+    port: 50051
+    portName: grpc
+    # the kafka-user and cluster ca certs: the holidayfriend.vector topic, and the retry job's topic
+    kafka: true
+    memoryRequests: "64Mi"
+    memoryLimits: "256Mi"

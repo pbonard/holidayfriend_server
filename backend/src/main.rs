@@ -1,15 +1,15 @@
 mod cities;
 mod db;
-mod embedding_client;
 mod grpc_client;
+mod grpc_server;
 mod id;
 mod invite;
 mod kafka;
-mod milvus_client;
 mod moderation_client;
 mod place;
 mod post;
 mod profile;
+mod vector_client;
 
 use std::{env, time::Duration};
 
@@ -18,10 +18,8 @@ use axum::{
     extract::{FromRef, Request},
     routing::{get, post},
 };
-use embedding_client::EmbeddingClient;
 use grpc_client::{GrpcClient, GrpcClientConfig};
 use kafka::producer::Producer;
-use milvus_client::MilvusClient;
 use moderation_client::ModerationClient;
 use mysql_async::Pool;
 use tokio::signal::unix::{SignalKind, signal};
@@ -29,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
 use tracing_subscriber::EnvFilter;
+use vector_client::VectorClient;
 
 fn required_env(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| {
@@ -37,7 +36,8 @@ fn required_env(name: &str) -> String {
     })
 }
 
-/// What the handlers share: most only need the database, sending an invite asks chat too, reporting a post kafka.
+/// What the handlers share: most only need the database, sending an invite asks chat too, reporting a post kafka,
+/// the related posts the vector service.
 /// the report consumer gets it too, as a handler would
 #[derive(Clone)]
 pub struct AppState {
@@ -45,8 +45,7 @@ pub struct AppState {
     grpc_client: GrpcClient,
     producer: Producer,
     moderation: ModerationClient,
-    embedding: EmbeddingClient,
-    milvus: MilvusClient,
+    vector: VectorClient,
 }
 
 impl FromRef<AppState> for Pool {
@@ -73,9 +72,9 @@ impl FromRef<AppState> for ModerationClient {
     }
 }
 
-impl FromRef<AppState> for MilvusClient {
+impl FromRef<AppState> for VectorClient {
     fn from_ref(state: &AppState) -> Self {
-        state.milvus.clone()
+        state.vector.clone()
     }
 }
 
@@ -102,14 +101,8 @@ async fn main() {
         }),
         producer: kafka::producer::new("holidayfriend-server"),
         moderation: ModerationClient::from_env(),
-        embedding: EmbeddingClient::from_env(),
-        // a server without milvus doesn't start, the pod restarts until it's there
-        milvus: MilvusClient::connect(&required_env("MILVUS_URL"))
-            .await
-            .unwrap_or_else(|err| {
-                tracing::error!(error = err, "fail to connect to milvus");
-                std::process::exit(1);
-            }),
+        // the vector service in this namespace, its grpc port through the service's port 80
+        vector: VectorClient::connect_lazy(required_env("VECTOR_GRPC_URL"), Duration::from_secs(3)),
     };
 
     // SIGTERM from kubernetes or ctrl-c: the server stops taking requests and finishes its own, the consumer leaves
@@ -128,6 +121,20 @@ async fn main() {
             let result = consumer.await;
             if result.is_err() || !shutdown.is_cancelled() {
                 tracing::error!(error = ?result.err(), "consumer stopped");
+                std::process::exit(1);
+            }
+        })
+    };
+
+    // the posts for the vector service, on their own port next to the http one. a server that can't serve them
+    // restarts, as one without its consumer does
+    let grpc = {
+        let shutdown = shutdown.clone();
+        let pool = state.pool.clone();
+        tokio::spawn(async move {
+            let result = grpc_server::serve(pool, shutdown.clone()).await;
+            if result.is_err() || !shutdown.is_cancelled() {
+                tracing::error!(error = ?result.err(), "grpc server stopped");
                 std::process::exit(1);
             }
         })
@@ -204,8 +211,9 @@ async fn main() {
         tracing::error!(error = %err, "fail to serve http");
         std::process::exit(1);
     }
-    // waits for the consumer to leave its group and commit what its workers finished
+    // waits for the consumer to leave its group and commit what its workers finished, and the grpc calls to finish
     let _ = consumer.await;
+    let _ = grpc.await;
 }
 
 async fn cancel_on_signal(shutdown: CancellationToken) {

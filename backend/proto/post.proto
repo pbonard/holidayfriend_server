@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+option go_package = "backend/common/proto";
+
+package postservice;
+
+// the posts as vitess has them, served by holidayfriend-server. the vector service reads a changed post through it
+// instead of the database, so it indexes the post as it is now
+service PostService {
+  rpc GetPost(GetPostRequest) returns (GetPostResponse);
+}
+
+message GetPostRequest {
+  // the 16 bytes of the post's uuid
+  bytes id = 1;
+}
+
+message GetPostResponse {
+  // unset when the post is gone
+  Post post = 1;
+}
+
+message Post {
+  // the 16 bytes of each uuid
+  bytes id = 1;
+  bytes userId = 2;
+  // 'local' or 'traveler'
+  string role = 3;
+  string title = 4;
+  string body = 5;
+  repeated Place places = 6;
+}
+
+message Place {
+  // ISO 3166-1 alpha-2
+  string country = 1;
+  string city = 2;
+}

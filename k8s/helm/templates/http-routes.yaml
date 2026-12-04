@@ -1,4 +1,6 @@
 {{- range $name, $app := .Values.apps }}
+{{- /* an app without routePath is only called inside the cluster, the gateway has no route to it */}}
+{{- if $app.routePath }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -63,4 +65,5 @@ spec:
     maxConnections: {{ $.Values.circuitBreaker.maxConnections }}
     maxPendingRequests: {{ $.Values.circuitBreaker.maxPendingRequests }}
     maxParallelRequests: {{ $.Values.circuitBreaker.maxParallelRequests }}
+{{- end }}
 {{- end }}

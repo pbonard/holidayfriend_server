@@ -1,11 +1,30 @@
 [
   {
     "name": "server",
+    "language": "rust",
     "image": "holidayfriend/server",
     "dockerfile": "./backend/Dockerfile",
     "context": "./backend",
     "paths": [
-      "backend/"
+      "backend/src/",
+      "backend/proto/",
+      "backend/Cargo.toml",
+      "backend/Cargo.lock",
+      "backend/build.rs",
+      "backend/Dockerfile"
+    ]
+  },
+  {
+    "name": "vector",
+    "language": "go",
+    "image": "holidayfriend/vector",
+    "dockerfile": "./backend/vector/Dockerfile",
+    "context": "./backend",
+    "paths": [
+      "backend/vector/",
+      "backend/common/",
+      "backend/go.mod",
+      "backend/go.sum"
     ]
   }
 ]

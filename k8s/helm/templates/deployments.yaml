@@ -26,6 +26,9 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: {{ $app.port }}
+            {{- if $app.grpcPort }}
+            - containerPort: {{ $app.grpcPort }}
+            {{- end }}
           {{- if $app.memoryLimits }}
           resources:
             requests:
@@ -73,7 +76,16 @@ spec:
   selector:
     app: {{ $name }}
   ports:
-    - protocol: TCP
+    # "http", or "grpc" for an app that only serves grpc
+    - name: {{ $app.portName | default "http" }}
+      protocol: TCP
       port: 80
       targetPort: {{ $app.port }}
+    {{- if $app.grpcPort }}
+    # the cluster's other services call it on the same port number as the pod's
+    - name: grpc
+      protocol: TCP
+      port: {{ $app.grpcPort }}
+      targetPort: {{ $app.grpcPort }}
+    {{- end }}
 {{- end }}
