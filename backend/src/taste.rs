@@ -176,6 +176,8 @@ pub enum TasteEvent {
     Accept,
     /// its page opened
     View,
+    /// its page shown for 20 seconds: on top of the view, it held them
+    Dwell,
 }
 
 impl TasteEvent {
@@ -185,6 +187,7 @@ impl TasteEvent {
             TasteEvent::OwnPost => 0.7,
             TasteEvent::Accept => 0.5,
             TasteEvent::View => 0.15,
+            TasteEvent::Dwell => 0.35,
         }
     }
 }
@@ -335,5 +338,6 @@ mod tests {
         assert_eq!(TasteEvent::OwnPost.weight(), 0.7);
         assert_eq!(TasteEvent::Accept.weight(), 0.5);
         assert_eq!(TasteEvent::View.weight(), 0.15);
+        assert_eq!(TasteEvent::Dwell.weight(), 0.35);
     }
 }

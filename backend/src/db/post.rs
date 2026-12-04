@@ -438,6 +438,37 @@ pub async fn select_user_posts(
     Ok(rows.into_iter().map(post_with_places).collect())
 }
 
+/// Who wrote the post, none when there's no such post. the row alone, by its primary key: no body, no cities
+pub async fn select_author(conn: &mut Conn, id: Uuid) -> mysql_async::Result<Option<Uuid>> {
+    let user_id: Option<Vec<u8>> = conn
+        .exec_first(
+            r"-- sql
+    SELECT user_id
+    FROM post
+    WHERE id = :id",
+            params! {
+                "id" => id.as_bytes().to_vec(),
+            },
+        )
+        .await?;
+    // BINARY(16), so always the 16 bytes of a uuid
+    Ok(user_id.map(|user_id| Uuid::from_slice(&user_id).unwrap_or_default()))
+}
+
+/// What the author wrote the post as, none when there's no such post. the row alone, by its primary key
+pub async fn select_role(conn: &mut Conn, id: Uuid) -> mysql_async::Result<Option<String>> {
+    conn.exec_first(
+        r"-- sql
+    SELECT role
+    FROM post
+    WHERE id = :id",
+        params! {
+            "id" => id.as_bytes().to_vec(),
+        },
+    )
+    .await
+}
+
 /// The post of id with its whole body, none when there's none. both are sharded by the post's id, so it's one
 /// shard's query
 pub async fn select_post(conn: &mut Conn, id: Uuid) -> mysql_async::Result<Option<PostWithPlaces>> {

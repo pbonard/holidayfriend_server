@@ -1,4 +1,4 @@
-use mysql_async::{Conn, Transaction, params, prelude::Queryable};
+use mysql_async::{Conn, params, prelude::Queryable};
 use uuid::Uuid;
 
 // ER_DUP_ENTRY, vtgate passes the shard's error code through
@@ -160,13 +160,14 @@ pub async fn update_pending_to(
     Ok(updated)
 }
 
-/// Who sent the invite and its message
+/// Who sent the invite and its message, none when there's no such invite. to accept it in its transaction, or to
+/// check a report of it
 pub async fn select_sender_and_message(
-    tx: &mut Transaction<'_>,
+    queryable: &mut impl Queryable,
     to_user_id: Uuid,
     id: Uuid,
 ) -> mysql_async::Result<Option<(Uuid, String)>> {
-    let row: Option<(Vec<u8>, String)> = tx
+    let row: Option<(Vec<u8>, String)> = queryable
         .exec_first(
             r"-- sql
     SELECT from_user_id, message
@@ -178,28 +179,7 @@ pub async fn select_sender_and_message(
             },
         )
         .await?;
-    Ok(row.map(|(from_user_id, message)| {
-        (Uuid::from_slice(&from_user_id).unwrap_or_default(), message)
-    }))
-}
-
-pub async fn select_report_target(
-    conn: &mut Conn,
-    to_user_id: Uuid,
-    id: Uuid,
-) -> mysql_async::Result<Option<(Uuid, String)>> {
-    let row: Option<(Vec<u8>, String)> = conn
-        .exec_first(
-            r"-- sql
-    SELECT from_user_id, message
-    FROM invite
-    WHERE to_user_id = :to_user_id AND id = :id",
-            params! {
-                "to_user_id" => to_user_id.as_bytes().to_vec(),
-                "id" => id.as_bytes().to_vec(),
-            },
-        )
-        .await?;
+    // BINARY(16), so always the 16 bytes of a uuid
     Ok(row.map(|(from_user_id, message)| {
         (Uuid::from_slice(&from_user_id).unwrap_or_default(), message)
     }))

@@ -416,9 +416,10 @@ pub async fn manage_report(
 ) -> Result<(), String> {
     let failed = |err: mysql_async::Error| err.to_string();
     let mut conn = pool.get_conn().await.map_err(failed)?;
-    let Some((from_user_id, message)) = invite::select_report_target(&mut conn, to_user_id, id)
-        .await
-        .map_err(failed)?
+    let Some((from_user_id, message)) =
+        invite::select_sender_and_message(&mut conn, to_user_id, id)
+            .await
+            .map_err(failed)?
     else {
         return Ok(());
     };
