@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+option go_package = "backend/common/proto";
+
+package vectorservice;
+
+// the posts' vectors, kept by the vector service (backend/vector). holidayfriend-server asks it which
+// posts are alike, vitess has the posts themselves
+service VectorService {
+  rpc RelatedPosts(RelatedPostsRequest) returns (RelatedPostsResponse);
+}
+
+// the posts most like the post of id, by people of the same role: of the city first, then of the rest of its country
+message RelatedPostsRequest {
+  // the 16 bytes of the post's uuid
+  bytes id = 1;
+  // 'local' or 'traveler', the post's
+  string role = 2;
+  // ISO 3166-1 alpha-2
+  string country = 3;
+  string city = 4;
+  uint32 limit = 5;
+}
+
+message RelatedPostsResponse {
+  // the 16 bytes of each post's uuid, the nearest first, without the post asked about. none when it isn't indexed yet
+  repeated bytes ids = 1;
+}

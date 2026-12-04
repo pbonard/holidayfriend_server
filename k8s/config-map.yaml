@@ -32,6 +32,10 @@ data:
   MYSQL_DATABASE: "holidayfriend"
   # holidayfriend-server asks chat whether an invite goes through, on chat's grpc port
   CHAT_GRPC_URL: "http://chat.holidayfriend.svc.cluster.local:50051"
+  # holidayfriend-server asks the vector service for related posts, its grpc port through the service's port 80
+  VECTOR_GRPC_URL: "http://vector.holidayfriend.svc.cluster.local:80"
+  # the vector service reads a changed post from holidayfriend-server's grpc, host:port
+  SERVER_GRPC_ADDRESS: "server.holidayfriend.svc.cluster.local:50051"
   # auth consumes holidayfriend.auth, the chat services their holidayfriend.* topics, with the kafka-user and cluster
   # ca the reflector copies here
   KAFKA_ADDRESS: "kafka-cluster-kafka-bootstrap.kafka-system.svc.cluster.local:9093"
@@ -41,9 +45,10 @@ data:
   # holidayfriend-server asks it whether a reported post breaks the policy
   OLLAMA_URL: "http://ollama.llm.svc.cluster.local:11434"
   OLLAMA_MODEL: "qwen3:8b"
-  # turns a post into a vector of 1024 numbers (backend/src/embedding_client.rs), another model needs a new collection
+  # turns a post into a vector of 1024 numbers (backend/vector/internal/client/embedding.go), another model
+  # needs a new collection
   OLLAMA_EMBEDDING_MODEL: "bge-m3"
-  # the vectors of the posts
+  # the vectors of the posts, kept by the vector service
   MILVUS_URL: "http://milvus-milvus.milvus.svc.cluster.local:19530"
   # a report that takes longer goes to the retry job. ollama loading the model cold took about a minute, a loaded
   # one answers in under a second

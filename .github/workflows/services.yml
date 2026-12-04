@@ -44,14 +44,29 @@ jobs:
       - name: checkout github
         uses: actions/checkout@v6
 
-      # build.rs compiles the proto of chat's grpc client with protoc, the Dockerfile installs it for the image
+      # build.rs compiles the protos with protoc, the Dockerfile installs it for the image
       - name: install protoc
+        if: matrix.service.language == 'rust'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler
 
       # the image build only compiles, it doesn't run the tests
       - name: test
+        if: matrix.service.language == 'rust'
         working-directory: ${{ matrix.service.context }}
         run: cargo test --locked
+
+      - name: set up go
+        if: matrix.service.language == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # the go services share the module, so a change of common/ is tested with all of them
+      - name: test
+        if: matrix.service.language == 'go'
+        working-directory: ${{ matrix.service.context }}
+        run: go test ./...
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3

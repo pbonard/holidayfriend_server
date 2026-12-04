@@ -1,4 +1,4 @@
-# asks holidayfriend-server to index every post in milvus, as the cdc-job does for a changed one. applied by hand,
+# asks the vector service to index every post in milvus, as the cdc-job does for a changed one. applied by hand,
 # outside helm/ so argo cd doesn't run it. doing it again is fine: delete the job and apply, like after a new model
 apiVersion: v1
 kind: ConfigMap
@@ -38,7 +38,7 @@ data:
     failed = []
     for id in ids:
         producer.produce(
-            "holidayfriend",
+            "holidayfriend.vector",
             key=id,
             value=b"{}",
             headers={"taskType": b"index-post"},

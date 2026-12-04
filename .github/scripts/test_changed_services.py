@@ -12,9 +12,19 @@ def names(files):
 
 
 class SelectServicesTest(unittest.TestCase):
-    def test_the_backend_folder_selects_the_server(self):
+    def test_the_rust_files_select_the_server(self):
         self.assertEqual(names(["backend/src/profile.rs"]), ["server"])
         self.assertEqual(names(["backend/Cargo.lock"]), ["server"])
+        # the server compiles every proto, the go services use the code generated into backend/common/proto
+        self.assertEqual(names(["backend/proto/post.proto"]), ["server"])
+
+    def test_the_go_files_select_the_vector_service(self):
+        self.assertEqual(names(["backend/vector/internal/root.go"]), ["vector"])
+        self.assertEqual(names(["backend/common/proto/post.pb.go"]), ["vector"])
+        self.assertEqual(names(["backend/go.sum"]), ["vector"])
+
+    def test_a_change_of_both_selects_both(self):
+        self.assertEqual(names(["backend/src/main.rs", "backend/vector/main.go"]), ["server", "vector"])
 
     def test_files_outside_the_backend_select_nothing(self):
         self.assertEqual(names(["README.md", "k8s/helm/values.yaml", "k8s/config-map.yaml"]), [])

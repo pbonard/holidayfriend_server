@@ -18,21 +18,20 @@ use crate::{
         profile::{self, BriefProfile, ProfileBasedIn},
         verdict::{self, Kind, NewVerdict},
     },
-    embedding_client::EmbeddingClient,
     id::{IdStruct, UserId},
     kafka::{
         self,
         producer::{self, Producer},
     },
-    milvus_client::{Excluded, IndexedPost, MilvusClient, Related},
     moderation_client::ModerationClient,
     place::Place,
+    vector_client::{Related, VectorClient},
 };
 
 // reddit's limits, the same as the maxLength of the web app's post form
 const MAX_TITLE: usize = 300;
 const MAX_BODY: usize = 40_000;
-pub const MAX_PLACES: usize = 10;
+const MAX_PLACES: usize = 10;
 // posts per page of a city's feed. a page shorter than this is the last one, the web app stops there
 const FEED_PAGE_SIZE: usize = 5;
 // the start of a post's body in the feed: more than a card's lines (the web app cuts it to them and adds …), the
@@ -41,8 +40,6 @@ const FEED_PAGE_SIZE: usize = 5;
 const FEED_BODY_PREVIEW: usize = 650;
 /// posts of the row under a post's page
 const RELATED_POSTS: usize = 10;
-/// characters of a post's body that are embedded: what it's about is said by then, and the model takes only so much
-const EMBEDDED_BODY: usize = 2_000;
 
 /// `CreatePostRequest` in the web app.
 #[derive(Debug, Deserialize)]
@@ -359,11 +356,12 @@ pub struct ListRelatedQuery {
 }
 
 /// `GET /post/related`: the posts most like this one, by the same kind of people, for the row under its page. of the
-/// city first, then of the rest of its country. milvus says which and vitess has the posts, so one deleted since isn't there
+/// city first, then of the rest of its country. the vector service says which and vitess has the posts, so one
+/// deleted since isn't there
 pub async fn list_related(
-    UserId(viewer_id): UserId,
+    _: UserId,
     State(pool): State<Pool>,
-    State(milvus): State<MilvusClient>,
+    State(vector): State<VectorClient>,
     Query(query): Query<ListRelatedQuery>,
 ) -> Result<Json<Vec<PostFeedItem>>, (StatusCode, &'static str)> {
     let country = query.country.trim();
@@ -381,44 +379,27 @@ pub async fn list_related(
         error
     };
     let found = {
-        // given back before milvus is asked
+        // given back before the vector service is asked
         let mut conn = pool.get_conn().await.map_err(failed)?;
         post::select_post(&mut conn, query.id)
             .await
             .map_err(failed)?
     };
     let post = found.ok_or((StatusCode::NOT_FOUND, "Post not found"))?;
-    let milvus_failed = |err: String| {
-        tracing::error!(error = err, "fail to search related posts");
-        error
-    };
-    let Some(vector) = milvus.find_vector(query.id).await.map_err(milvus_failed)? else {
-        // not indexed yet
-        return Ok(Json(Vec::new()));
-    };
-    let mut related_to = Related {
-        vector,
+    let related = Related {
+        id: query.id,
         role: &post.role,
         country,
-        city: Some(city),
+        city,
     };
-    let mut excluded = Excluded {
-        viewer_id,
-        post_ids: vec![query.id],
-    };
-    let mut ids = milvus
-        .search_related(&related_to, &excluded, RELATED_POSTS)
+    // none when the post isn't indexed yet
+    let ids = vector
+        .related_posts(&related, RELATED_POSTS)
         .await
-        .map_err(milvus_failed)?;
-    if ids.len() < RELATED_POSTS {
-        excluded.post_ids.extend(&ids);
-        related_to.city = None;
-        let rest = milvus
-            .search_related(&related_to, &excluded, RELATED_POSTS - ids.len())
-            .await
-            .map_err(milvus_failed)?;
-        ids.extend(rest);
-    }
+        .map_err(|err| {
+            tracing::error!(error = err, "fail to search related posts");
+            error
+        })?;
     if ids.is_empty() {
         return Ok(Json(Vec::new()));
     }
@@ -638,45 +619,6 @@ pub async fn report(
     })?;
     tracing::info!(post_id = %id, reporter_id = %user_id, "post reported");
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// The consumer's INDEX_POST_TASK: the post as it is now goes to milvus, or leaves it when it's gone. doing it again is
-/// fine, so a rebalance, a shutdown or the retry job can repeat it. an error is why it failed
-pub async fn index(
-    pool: &Pool,
-    embedding: &EmbeddingClient,
-    milvus: &MilvusClient,
-    post_id: Uuid,
-) -> Result<(), String> {
-    let failed = |err: mysql_async::Error| err.to_string();
-    let found = {
-        // given back before the model is called, that can take seconds
-        let mut conn = pool.get_conn().await.map_err(failed)?;
-        post::select_post(&mut conn, post_id)
-            .await
-            .map_err(failed)?
-    };
-    let Some(post) = found else {
-        return milvus.delete_post(post_id).await;
-    };
-    let vector = embedding
-        .embed(&embedded_text(&post.title, &post.body))
-        .await?;
-    milvus
-        .upsert_post(&IndexedPost::new(
-            post.id,
-            post.user_id,
-            &post.role,
-            &post.places,
-            vector,
-        ))
-        .await
-}
-
-/// Not its cities: a search filters by them, and two posts aren't alike for being in the same one
-fn embedded_text(title: &str, body: &str) -> String {
-    let body: String = body.chars().take(EMBEDDED_BODY).collect();
-    format!("{title}\n\n{body}")
 }
 
 /// A reported post, the report consumer's REPORT_POST_TASK, as howwasread-server's onlineconversation evaluates a
