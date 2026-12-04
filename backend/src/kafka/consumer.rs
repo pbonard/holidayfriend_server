@@ -1,11 +1,12 @@
 //! The topic's consumer, as onlineconversation's consumer package: what each record means, by its "taskType"
 //! header. a report is evaluated, or handed to the retry job when it can't be. the polling, the workers and the
 //! commits are consumer_group's. a changed post is indexed by the vector service, from its own topic
-use std::{collections::HashMap, time::SystemTime};
+use std::collections::HashMap;
 
 use axum::extract::FromRef;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use confluent_kafka::{common::header::Header, consumer::ConsumerRecord};
+use jiff::Timestamp;
 use mysql_async::Pool;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
@@ -216,10 +217,7 @@ fn base64(bytes: &[u8]) -> String {
 /// base ± 10%, so records that failed together aren't retried together. the clock's nanoseconds are random enough
 /// for that
 fn add_jitter(base: i64) -> i64 {
-    let nanos = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|now| now.subsec_nanos())
-        .unwrap_or_default();
+    let nanos = Timestamp::now().subsec_nanosecond().unsigned_abs();
     // -1.0 to 1.0
     let multiplier = f64::from(nanos % 2_000_001) / 1_000_000.0 - 1.0;
     base + (base as f64 * 0.10 * multiplier) as i64

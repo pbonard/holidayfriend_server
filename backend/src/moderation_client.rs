@@ -53,16 +53,15 @@ impl ModerationClient {
     pub fn from_env() -> Self {
         let url = required_env("OLLAMA_URL");
         let model = required_env("OLLAMA_MODEL");
-        let timeout_seconds: u64 =
-            required_env("OLLAMA_TIMEOUT_SECONDS")
-                .parse()
-                .unwrap_or_else(|err| {
-                    tracing::error!(
-                        error = %err,
-                        "OLLAMA_TIMEOUT_SECONDS must be a number of seconds"
-                    );
-                    std::process::exit(1);
-                });
+        let timeout_seconds: u64 = required_env("OLLAMA_TIMEOUT_SECONDS")
+            .parse()
+            .unwrap_or_else(|err| {
+                tracing::error!(
+                    error = %err,
+                    "OLLAMA_TIMEOUT_SECONDS must be a number of seconds"
+                );
+                std::process::exit(1);
+            });
         let mut categories: Vec<String> = required_env("MODERATION_CATEGORIES")
             .split(',')
             .map(str::trim)
@@ -120,7 +119,10 @@ impl ModerationClient {
             .await
             .map_err(|err| format!("ollama: fail to call chat: {err}"))?;
         if !response.status().is_success() {
-            return Err(format!("ollama: chat returned status {}", response.status()));
+            return Err(format!(
+                "ollama: chat returned status {}",
+                response.status()
+            ));
         }
         let response: ChatResponse = response
             .json()

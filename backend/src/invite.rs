@@ -1,14 +1,13 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use axum::{
     Json,
     extract::{Query, State},
     http::StatusCode,
 };
+use jiff::Timestamp;
 use mysql_async::{Pool, TxOpts};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use uuid::{Builder, Uuid};
+use uuid::Uuid;
 
 use crate::{
     db::{
@@ -17,10 +16,14 @@ use crate::{
         profile::{self, ProfileBasedIn},
         verdict::{self, Kind, NewVerdict},
     },
-    grpc_client::{GrpcClient, InviteCheck},
-    id::{IdStruct, UserId},
-    kafka,
+    grpc_client::GrpcClient,
+    id::{self, IdStruct, UserId},
+    kafka::{
+        self,
+        producer::{self, Producer},
+    },
     moderation_client::ModerationClient,
+    taste::{self, TasteEvent},
 };
 
 const MAX_MESSAGE: usize = 300;
@@ -39,6 +42,9 @@ const CHAT_MESSAGE_TOPIC: &str = "chat-message";
 pub struct CreateInviteRequest {
     to_user_id: Uuid,
     message: String,
+    /// the post it's sent from, none from a profile: a sent one is a TasteEvent::Invite of it
+    #[serde(default)]
+    post_id: Option<Uuid>,
 }
 
 impl CreateInviteRequest {
@@ -56,37 +62,16 @@ impl CreateInviteRequest {
     }
 }
 
-/// What sending an invite does, from what chat knows about the pair
-#[derive(Debug, PartialEq, Eq)]
-enum InviteDecision {
-    /// the invitee blocked the sender: nothing is sent, but the sender gets the answer of a sent one, as with
-    /// a message to who blocked them, so they can't tell
-    Hide,
-    /// the sender still has their chat: they write there, the message reaches the invitee even when the invitee left
-    AlreadyChatting,
-    Send,
-}
-
-/// A sender who still has the chat writes there instead, the invite is the way back for one who left it. only the
-/// sender's chat decides: the answer then never shows the sender whether the invitee left
-fn decide(check: InviteCheck) -> InviteDecision {
-    if check.blocked {
-        InviteDecision::Hide
-    } else if check.sender_has_chat {
-        InviteDecision::AlreadyChatting
-    } else {
-        InviteDecision::Send
-    }
-}
-
 /// `POST /invite`. one invite per pair of people: inviting the same person again is a conflict, unless the invite
 /// is at least RESEND_AFTER_DAYS old, accepted, declined or not. then it's sent again in its place. chat decides
-/// first: see decide.
+/// first: one blocked by the invitee isn't sent, and one whose sender still has the chat writes there instead.
 /// Errors are plain text, the web app's axios interceptor shows them as they are.
+/// One sent from a post is a TasteEvent::Invite of it, through the outbox in the transaction that sends it
 pub async fn send(
     UserId(from_user_id): UserId,
     State(pool): State<Pool>,
     State(grpc_client): State<GrpcClient>,
+    State(producer): State<Producer>,
     Json(request): Json<CreateInviteRequest>,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
     let invite = request
@@ -118,57 +103,78 @@ pub async fn send(
             tracing::error!(error = %err, "fail to check invite with chat");
             (StatusCode::INTERNAL_SERVER_ERROR, "Failed to invite")
         })?;
-    match decide(check) {
-        InviteDecision::Hide => return Ok(StatusCode::CREATED),
-        InviteDecision::AlreadyChatting => return Err((StatusCode::CONFLICT, ALREADY_CHATTING)),
-        InviteDecision::Send => {}
+    if check.blocked {
+        // nothing is sent, but the sender gets the answer of a sent one, as with a message to who blocked them, so
+        // they can't tell. they wanted to meet them all the same, and their taste isn't shown to anyone. nothing is
+        // written, so straight to kafka, no outbox. a failure is only logged: a 500 here only would tell them
+        if let Some(post_id) = invite.post_id
+            && let Err(err) = producer::send(
+                &producer,
+                kafka::VECTOR_TOPIC,
+                from_user_id.as_bytes(),
+                Some(taste::payload(Uuid::now_v7(), post_id, TasteEvent::Invite).as_bytes()),
+                vec![(
+                    kafka::TASK_TYPE_HEADER.to_string(),
+                    taste::USER_TASTE_TASK.as_bytes().to_vec(),
+                )],
+            )
+            .await
+        {
+            tracing::warn!(error = %err, %post_id, "fail to send the taste of a blocked invite");
+        }
+        return Ok(StatusCode::CREATED);
+    }
+    // they write in the chat they still have, the message reaches the invitee even when the invitee left. only the
+    // sender's chat decides: the answer then never shows the sender whether the invitee left
+    if check.sender_has_chat {
+        return Err((StatusCode::CONFLICT, ALREADY_CHATTING));
     }
 
     // v7 is time ordered, so the requests are newest first by id
     let id = Uuid::now_v7();
+    // the invite and its taste event together, on the invite's shard. a conflict returns before commit, and dropping
+    // the transaction rolls it back
+    let mut tx = conn
+        .start_transaction(TxOpts::default())
+        .await
+        .map_err(failed)?;
     // an old enough one is sent again in its place, it's one row per pair
-    if invite::resend(
-        &mut conn,
+    let sent = invite::resend(
+        &mut tx,
         id,
-        resend_cutoff(now_millis()),
+        id::v7_days_before(Timestamp::now(), RESEND_AFTER_DAYS),
         invite.to_user_id,
         from_user_id,
         &invite.message,
     )
     .await
     .map_err(failed)?
-    {
-        return Ok(StatusCode::CREATED);
+        || invite::insert(
+            &mut tx,
+            id,
+            invite.to_user_id,
+            from_user_id,
+            &invite.message,
+        )
+        .await
+        .map_err(failed)?;
+    if !sent {
+        // there's one already, too recent to send again
+        return Err((StatusCode::CONFLICT, ALREADY_INVITED));
     }
-    if invite::insert(
-        &mut conn,
-        id,
-        invite.to_user_id,
-        from_user_id,
-        &invite.message,
-    )
-    .await
-    .map_err(failed)?
-    {
-        return Ok(StatusCode::CREATED);
+    if let Some(post_id) = invite.post_id {
+        outbox::publish_user_taste(
+            &mut tx,
+            from_user_id,
+            invite.to_user_id,
+            post_id,
+            TasteEvent::Invite,
+        )
+        .await
+        .map_err(failed)?;
     }
-    // there's one already, too recent to send again
-    Err((StatusCode::CONFLICT, ALREADY_INVITED))
-}
-
-fn now_millis() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|since| since.as_millis() as u64)
-        .unwrap_or_default()
-}
-
-/// The smallest v7 id of RESEND_AFTER_DAYS before now: every id below it was made before then.
-/// the app's clock, the same one that makes the ids
-fn resend_cutoff(now_millis: u64) -> Uuid {
-    let resend_after_millis = u64::from(RESEND_AFTER_DAYS) * 24 * 60 * 60 * 1000;
-    Builder::from_unix_timestamp_millis(now_millis.saturating_sub(resend_after_millis), &[0; 10])
-        .into_uuid()
+    tx.commit().await.map_err(failed)?;
+    Ok(StatusCode::CREATED)
 }
 
 /// `InviteListItem` in the web app: one invite sent to the person asking
@@ -441,6 +447,7 @@ struct ChatMessage {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     fn me() -> Uuid {
@@ -455,30 +462,8 @@ mod tests {
         CreateInviteRequest {
             to_user_id: them(),
             message: "Hey! I'm visiting Tokyo next month".into(),
+            post_id: None,
         }
-    }
-
-    fn check(blocked: bool, sender_has_chat: bool) -> InviteCheck {
-        InviteCheck {
-            blocked,
-            sender_has_chat,
-        }
-    }
-
-    #[test]
-    fn hides_an_invite_to_who_blocked_the_sender() {
-        assert_eq!(decide(check(true, false)), InviteDecision::Hide);
-        assert_eq!(decide(check(true, true)), InviteDecision::Hide);
-    }
-
-    #[test]
-    fn skips_an_invite_while_the_sender_has_the_chat() {
-        assert_eq!(decide(check(false, true)), InviteDecision::AlreadyChatting);
-    }
-
-    #[test]
-    fn sends_when_the_sender_left_the_chat() {
-        assert_eq!(decide(check(false, false)), InviteDecision::Send);
     }
 
     #[test]
@@ -530,6 +515,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(request.to_user_id, them());
+        assert_eq!(request.post_id, None);
+    }
+
+    #[test]
+    fn reads_the_post_it_is_sent_from() {
+        let request: CreateInviteRequest = serde_json::from_str(
+            r#"{"toUserId":"00000000-0000-0000-0000-000000000002","message":"Hi","postId":"00000000-0000-0000-0000-000000000003"}"#,
+        )
+        .unwrap();
+        assert_eq!(request.post_id, Some(Uuid::from_u128(3)));
     }
 
     #[test]
@@ -537,25 +532,6 @@ mod tests {
         let request =
             serde_json::from_str::<CreateInviteRequest>(r#"{"toUserId":"mika","message":"Hi"}"#);
         assert!(request.is_err());
-    }
-
-    // 2026-11-11T09:30:15.123Z
-    const SENT_MILLIS: u64 = 1_794_389_415_123;
-
-    fn id_at(millis: u64) -> Uuid {
-        Builder::from_unix_timestamp_millis(millis, &[0xff; 10]).into_uuid()
-    }
-
-    #[test]
-    fn resends_only_ids_older_than_the_cutoff() {
-        let resend_after_millis = u64::from(RESEND_AFTER_DAYS) * 24 * 60 * 60 * 1000;
-        let now = SENT_MILLIS + resend_after_millis;
-        let cutoff = resend_cutoff(now);
-        // the largest id of the millisecond before is still below it
-        assert!(id_at(SENT_MILLIS - 1) < cutoff);
-        // the smallest id of the cutoff's millisecond isn't
-        assert!(Builder::from_unix_timestamp_millis(SENT_MILLIS, &[0; 10]).into_uuid() >= cutoff);
-        assert!(id_at(SENT_MILLIS) > cutoff);
     }
 
     #[test]

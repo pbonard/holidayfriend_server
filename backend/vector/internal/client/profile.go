@@ -18,8 +18,10 @@ const profileCallTimeout = 5 * time.Second
 type ProfileClient interface {
 	// GetProfile is the profile as it is now, nil when there's none
 	GetProfile(ctx context.Context, userId uuid.UUID) (*dto.Profile, error)
+	// ApplyTaste moves the user's behavioral tastes toward the post's vector, once per eventId: a replay does nothing
+	ApplyTaste(ctx context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error
 	// SaveTaste adds the user's vector of the slot, or replaces it
-	SaveTaste(ctx context.Context, userId uuid.UUID, slot uint32, vector []float32, strength float32) error
+	SaveTaste(ctx context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error
 	// DeleteTaste of a slot that isn't there is fine
 	DeleteTaste(ctx context.Context, userId uuid.UUID, slot uint32) error
 }
@@ -46,10 +48,20 @@ func (c *profileClient) GetProfile(ctx context.Context, userId uuid.UUID) (*dto.
 	return profileOf(res.Profile), nil
 }
 
-func (c *profileClient) SaveTaste(ctx context.Context, userId uuid.UUID, slot uint32, vector []float32, strength float32) error {
+func (c *profileClient) ApplyTaste(ctx context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error {
 	ctx, cancel := context.WithTimeout(ctx, profileCallTimeout)
 	defer cancel()
-	_, err := c.client.SaveTaste(ctx, &proto.SaveTasteRequest{UserId: userId[:], Slot: slot, Vector: vector, Strength: strength})
+	_, err := c.client.ApplyTaste(ctx, &proto.ApplyTasteRequest{UserId: userId[:], EventId: eventId[:], PostVector: postVector, Weight: weight})
+	if err != nil {
+		return fmt.Errorf("fail to apply a taste: %w", err)
+	}
+	return nil
+}
+
+func (c *profileClient) SaveTaste(ctx context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error {
+	ctx, cancel := context.WithTimeout(ctx, profileCallTimeout)
+	defer cancel()
+	_, err := c.client.SaveTaste(ctx, &proto.SaveTasteRequest{UserId: userId[:], Slot: slot, Vector: vector, Weight: weight})
 	if err != nil {
 		return fmt.Errorf("fail to save a taste: %w", err)
 	}

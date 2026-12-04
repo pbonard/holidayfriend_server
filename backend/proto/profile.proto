@@ -8,6 +8,8 @@ package profileservice;
 // changed profile through it and saves its vector back, so it needs no database of its own
 service ProfileService {
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  // moves the user's behavioral tastes toward a post they did something with, once per eventId: a replay does nothing
+  rpc ApplyTaste(ApplyTasteRequest) returns (ApplyTasteResponse);
   // adds the user's vector of the slot, or replaces it
   rpc SaveTaste(SaveTasteRequest) returns (SaveTasteResponse);
   // of a slot that isn't there is fine
@@ -35,14 +37,27 @@ message Profile {
   string funFact = 7;
 }
 
+message ApplyTasteRequest {
+  // the 16 bytes of the user's uuid
+  bytes userId = 1;
+  // the 16 bytes of the event's uuid v7, holidayfriend-server's own: what makes a replay of it do nothing
+  bytes eventId = 2;
+  // the post's, the embedding model's 1024 numbers
+  repeated float postVector = 3;
+  // how much what they did with the post says what they like
+  float weight = 4;
+}
+
+message ApplyTasteResponse {}
+
 message SaveTasteRequest {
   // the 16 bytes of the user's uuid
   bytes userId = 1;
-  // 0 is the profile's, 1..3 the behavioral ones
+  // 0 is the profile's, 1..20 the behavioral ones
   uint32 slot = 2;
   // the embedding model's, 1024 numbers
   repeated float vector = 3;
-  float strength = 4;
+  float weight = 4;
 }
 
 message SaveTasteResponse {}

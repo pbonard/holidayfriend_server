@@ -8,11 +8,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// profileSlot is user_taste's slot of the profile's vector, 1..3 are the behavioral ones
+// profileSlot is user_taste's slot of the profile's vector, 1..20 are the behavioral ones
 const profileSlot = 0
 
-// profileStrength is how much the profile's vector counts: what a person says they like, in full
-const profileStrength = 1.0
+// profileWeight is how much the profile's vector counts: what a person says they like, in full
+const profileWeight = 1.0
 
 func (s *service) IndexProfile(ctx context.Context, userId uuid.UUID) error {
 	profile, err := s.profileClient.GetProfile(ctx, userId)
@@ -28,7 +28,7 @@ func (s *service) IndexProfile(ctx context.Context, userId uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return s.profileClient.SaveTaste(ctx, userId, profileSlot, vector, profileStrength)
+	return s.profileClient.SaveTaste(ctx, userId, profileSlot, vector, profileWeight)
 }
 
 // profileText is the answered fields, each after the web app's label of it: an answer like "Seoul" says more with

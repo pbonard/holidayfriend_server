@@ -3,11 +3,14 @@ package consumer
 import (
 	"backend/common"
 	"backend/common/producer"
+	"backend/vector/internal/dto"
 	"backend/vector/internal/service"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -18,13 +21,17 @@ import (
 
 // Topic is what to index, by the record's taskType header. indexPostTask keyed by post id: my-server's cdc-job sends
 // one for every change of a post row, k8s/holidayfriend-backfill-job.yaml one for every post. indexProfileTask keyed by
-// user id: the cdc-job sends one for every profile holidayfriend-server saves, from its outbox row. its own topic, so a burst of them doesn't hold up
-// the reports on the holidayfriend topic
+// user id: the cdc-job sends one for every profile holidayfriend-server saves, from its outbox row. userTasteTask keyed
+// by user id: holidayfriend-server sends one for a post its user did something with. its own topic, so a burst of them
+// doesn't hold up the reports on the holidayfriend topic
 const Topic = "holidayfriend.vector"
 
 // indexProfileTask is holidayfriend-server's kafka::INDEX_PROFILE_TASK. a record of any other taskType, "index-post"
 // or none, is a post's
 const indexProfileTask = "index-profile"
+
+// userTasteTask is holidayfriend-server's kafka::taste::USER_TASTE_TASK, its value a userTaste
+const userTasteTask = "user-taste"
 
 // groupId is the consumer group, and the prefix of the retry job's partitionId of this group's failed records
 const groupId = "holidayfriend.vector"
@@ -146,9 +153,17 @@ func (c *Consumer) handle(ctx context.Context, message *sarama.ConsumerMessage) 
 		slog.Error("fail to parse record key", "err", err, "key", message.Key, "taskType", taskType)
 		return nil
 	}
-	if taskType == indexProfileTask {
+	switch taskType {
+	case indexProfileTask:
 		err = c.service.IndexProfile(ctx, id)
-	} else {
+	case userTasteTask:
+		taste, ok := parseUserTaste(message.Value)
+		if !ok {
+			slog.Error("fail to parse user taste", "value", string(message.Value), "userId", id)
+			return nil
+		}
+		err = c.service.UpdateTaste(ctx, id, taste.EventId, taste.PostId, taste.Weight)
+	default:
 		err = c.service.IndexPost(ctx, id)
 	}
 	if err == nil {
@@ -168,6 +183,20 @@ func (c *Consumer) handle(ctx context.Context, message *sarama.ConsumerMessage) 
 	e := retryEvent(message, retryPartitionId, err.Error())
 	// keyed by partition id so the events of one retry stay ordered in the job
 	return c.producer.Commit(common.RetryTopic, []byte(e.PartitionId), common.Marshal(e), nil)
+}
+
+// parseUserTaste is false of a value that isn't one, or of a weight that would add nothing or break the sums: retrying
+// won't fix it
+func parseUserTaste(value []byte) (dto.UserTasteEvent, bool) {
+	var taste dto.UserTasteEvent
+	if err := json.Unmarshal(value, &taste); err != nil {
+		return dto.UserTasteEvent{}, false
+	}
+	weight := float64(taste.Weight)
+	if taste.EventId == uuid.Nil || taste.PostId == uuid.Nil || !(weight > 0) || math.IsInf(weight, 0) {
+		return dto.UserTasteEvent{}, false
+	}
+	return taste, true
 }
 
 // retryEvent of a record's first failure carries how to retry it and the record itself, a later one only its

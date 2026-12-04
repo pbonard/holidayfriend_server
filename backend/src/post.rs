@@ -5,7 +5,7 @@ use axum::{
     extract::{Query, State},
     http::StatusCode,
 };
-use mysql_async::{Pool, TxOpts};
+use mysql_async::{Conn, Pool, TxOpts};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -25,6 +25,7 @@ use crate::{
     },
     moderation_client::ModerationClient,
     place::Place,
+    taste::TasteEvent,
     vector_client::{Related, VectorClient},
 };
 
@@ -168,6 +169,10 @@ pub async fn create(
     post::insert_places(&mut tx, post_id, &valid.places)
         .await
         .map_err(failed)?;
+    // on the post's shard, with it
+    outbox::publish_user_taste(&mut tx, user_id, post_id, post_id, TasteEvent::OwnPost)
+        .await
+        .map_err(failed)?;
     tx.commit().await.map_err(failed)?;
 
     Ok((StatusCode::CREATED, Json(IdStruct { id: post_id })))
@@ -239,6 +244,10 @@ pub async fn update(
             .await
             .map_err(failed)?;
     }
+    // on the post's shard, with it
+    outbox::publish_user_taste(&mut tx, user_id, id, id, TasteEvent::OwnPost)
+        .await
+        .map_err(failed)?;
     tx.commit().await.map_err(failed)?;
 
     Ok(StatusCode::NO_CONTENT)
@@ -521,9 +530,10 @@ pub struct PostDetail {
     places: Vec<Place>,
 }
 
-/// `GET /post?id=`. two round trips, as the feed: the post with its cities, then its author
+/// `GET /post?id=`. two round trips, as the feed: the post with its cities, then its author. someone else's post
+/// opened is a TasteEvent::View, one's own says nothing new: writing it was its TasteEvent::OwnPost
 pub async fn get(
-    _: UserId,
+    UserId(user_id): UserId,
     State(pool): State<Pool>,
     Query(IdStruct { id }): Query<IdStruct>,
 ) -> Result<Json<PostDetail>, (StatusCode, &'static str)> {
@@ -540,6 +550,9 @@ pub async fn get(
         .await
         .map_err(failed)?;
     let author = authors.get(&post.user_id);
+    if post.user_id != user_id {
+        publish_view(&mut conn, user_id, post.id).await;
+    }
 
     Ok(Json(PostDetail {
         id: post.id,
@@ -551,6 +564,20 @@ pub async fn get(
         author_based_in: author.and_then(|author| author.based_in.clone()),
         places: post.places,
     }))
+}
+
+/// A view's TasteEvent::View, alone in its transaction on the viewer's shard. one that fails only leaves their taste a
+/// little behind, the post is shown all the same
+async fn publish_view(conn: &mut Conn, user_id: Uuid, post_id: Uuid) {
+    let published = async {
+        let mut tx = conn.start_transaction(TxOpts::default()).await?;
+        outbox::publish_user_taste(&mut tx, user_id, user_id, post_id, TasteEvent::View).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(err) = published {
+        tracing::warn!(error = %err, %user_id, %post_id, "fail to publish a post view");
+    }
 }
 
 /// `POST /post/not-interested`: the person asking hides the post from their feed, from the more button of its

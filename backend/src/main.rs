@@ -9,6 +9,7 @@ mod moderation_client;
 mod place;
 mod post;
 mod profile;
+mod taste;
 mod vector_client;
 
 use std::{env, time::Duration};
