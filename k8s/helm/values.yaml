@@ -9,7 +9,7 @@ circuitBreaker:
 
 apps:
   server:
-    image: "holidayfriend/server:bab41cc"
+    image: "holidayfriend/server:eb1bac1"
     # longer than the / of web-route, so the gateway sends this path here instead of to the web app
     routePath: /api
     # MYSQL_USERNAME and MYSQL_PASSWORD
@@ -22,7 +22,7 @@ apps:
   # (backend/vector), and embeds the profiles of the topic as their user_taste slot 0. no routePath: only server
   # calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste, through server's grpc
   vector:
-    image: "holidayfriend/vector:bab41cc"
+    image: "holidayfriend/vector:eb1bac1"
     kafka: true
     memoryRequests: "64Mi"
     memoryLimits: "256Mi"
