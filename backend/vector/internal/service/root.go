@@ -17,6 +17,9 @@ type Service interface {
 	// IndexProfile saves the answered fields of the user's profile as it is now as their slot 0 taste, or takes it
 	// out when the profile is gone or none is answered. doing it again is fine, like IndexPost
 	IndexProfile(ctx context.Context, userId uuid.UUID) error
+	// UpdateTaste has holidayfriend-server move the user's behavioral tastes toward the post by eventWeight, once per
+	// eventId: doing it again is fine, like IndexPost. nothing when the post is gone
+	UpdateTaste(ctx context.Context, userId, eventId, postId uuid.UUID, eventWeight float32) error
 }
 
 type service struct {

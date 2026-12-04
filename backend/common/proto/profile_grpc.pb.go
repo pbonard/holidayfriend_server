@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	ProfileService_GetProfile_FullMethodName  = "/profileservice.ProfileService/GetProfile"
+	ProfileService_ApplyTaste_FullMethodName  = "/profileservice.ProfileService/ApplyTaste"
 	ProfileService_SaveTaste_FullMethodName   = "/profileservice.ProfileService/SaveTaste"
 	ProfileService_DeleteTaste_FullMethodName = "/profileservice.ProfileService/DeleteTaste"
 )
@@ -32,6 +33,8 @@ const (
 // changed profile through it and saves its vector back, so it needs no database of its own
 type ProfileServiceClient interface {
 	GetProfile(ctx context.Context, in *GetProfileRequest, opts ...grpc.CallOption) (*GetProfileResponse, error)
+	// moves the user's behavioral tastes toward a post they did something with, once per eventId: a replay does nothing
+	ApplyTaste(ctx context.Context, in *ApplyTasteRequest, opts ...grpc.CallOption) (*ApplyTasteResponse, error)
 	// adds the user's vector of the slot, or replaces it
 	SaveTaste(ctx context.Context, in *SaveTasteRequest, opts ...grpc.CallOption) (*SaveTasteResponse, error)
 	// of a slot that isn't there is fine
@@ -50,6 +53,16 @@ func (c *profileServiceClient) GetProfile(ctx context.Context, in *GetProfileReq
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetProfileResponse)
 	err := c.cc.Invoke(ctx, ProfileService_GetProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *profileServiceClient) ApplyTaste(ctx context.Context, in *ApplyTasteRequest, opts ...grpc.CallOption) (*ApplyTasteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApplyTasteResponse)
+	err := c.cc.Invoke(ctx, ProfileService_ApplyTaste_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +97,8 @@ func (c *profileServiceClient) DeleteTaste(ctx context.Context, in *DeleteTasteR
 // changed profile through it and saves its vector back, so it needs no database of its own
 type ProfileServiceServer interface {
 	GetProfile(context.Context, *GetProfileRequest) (*GetProfileResponse, error)
+	// moves the user's behavioral tastes toward a post they did something with, once per eventId: a replay does nothing
+	ApplyTaste(context.Context, *ApplyTasteRequest) (*ApplyTasteResponse, error)
 	// adds the user's vector of the slot, or replaces it
 	SaveTaste(context.Context, *SaveTasteRequest) (*SaveTasteResponse, error)
 	// of a slot that isn't there is fine
@@ -100,6 +115,9 @@ type UnimplementedProfileServiceServer struct{}
 
 func (UnimplementedProfileServiceServer) GetProfile(context.Context, *GetProfileRequest) (*GetProfileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetProfile not implemented")
+}
+func (UnimplementedProfileServiceServer) ApplyTaste(context.Context, *ApplyTasteRequest) (*ApplyTasteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplyTaste not implemented")
 }
 func (UnimplementedProfileServiceServer) SaveTaste(context.Context, *SaveTasteRequest) (*SaveTasteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveTaste not implemented")
@@ -142,6 +160,24 @@ func _ProfileService_GetProfile_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ProfileServiceServer).GetProfile(ctx, req.(*GetProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProfileService_ApplyTaste_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyTasteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProfileServiceServer).ApplyTaste(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProfileService_ApplyTaste_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProfileServiceServer).ApplyTaste(ctx, req.(*ApplyTasteRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -192,6 +228,10 @@ var ProfileService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetProfile",
 			Handler:    _ProfileService_GetProfile_Handler,
+		},
+		{
+			MethodName: "ApplyTaste",
+			Handler:    _ProfileService_ApplyTaste_Handler,
 		},
 		{
 			MethodName: "SaveTaste",

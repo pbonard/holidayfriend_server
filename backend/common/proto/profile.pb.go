@@ -204,22 +204,130 @@ func (x *Profile) GetFunFact() string {
 	return ""
 }
 
+type ApplyTasteRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// the 16 bytes of the user's uuid
+	UserId []byte `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
+	// the 16 bytes of the event's uuid v7, holidayfriend-server's own: what makes a replay of it do nothing
+	EventId []byte `protobuf:"bytes,2,opt,name=eventId,proto3" json:"eventId,omitempty"`
+	// the post's, the embedding model's 1024 numbers
+	PostVector []float32 `protobuf:"fixed32,3,rep,packed,name=postVector,proto3" json:"postVector,omitempty"`
+	// how much what they did with the post says what they like
+	Weight        float32 `protobuf:"fixed32,4,opt,name=weight,proto3" json:"weight,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplyTasteRequest) Reset() {
+	*x = ApplyTasteRequest{}
+	mi := &file_profile_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplyTasteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplyTasteRequest) ProtoMessage() {}
+
+func (x *ApplyTasteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_profile_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplyTasteRequest.ProtoReflect.Descriptor instead.
+func (*ApplyTasteRequest) Descriptor() ([]byte, []int) {
+	return file_profile_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ApplyTasteRequest) GetUserId() []byte {
+	if x != nil {
+		return x.UserId
+	}
+	return nil
+}
+
+func (x *ApplyTasteRequest) GetEventId() []byte {
+	if x != nil {
+		return x.EventId
+	}
+	return nil
+}
+
+func (x *ApplyTasteRequest) GetPostVector() []float32 {
+	if x != nil {
+		return x.PostVector
+	}
+	return nil
+}
+
+func (x *ApplyTasteRequest) GetWeight() float32 {
+	if x != nil {
+		return x.Weight
+	}
+	return 0
+}
+
+type ApplyTasteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplyTasteResponse) Reset() {
+	*x = ApplyTasteResponse{}
+	mi := &file_profile_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplyTasteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplyTasteResponse) ProtoMessage() {}
+
+func (x *ApplyTasteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_profile_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplyTasteResponse.ProtoReflect.Descriptor instead.
+func (*ApplyTasteResponse) Descriptor() ([]byte, []int) {
+	return file_profile_proto_rawDescGZIP(), []int{4}
+}
+
 type SaveTasteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// the 16 bytes of the user's uuid
 	UserId []byte `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
-	// 0 is the profile's, 1..3 the behavioral ones
+	// 0 is the profile's, 1..20 the behavioral ones
 	Slot uint32 `protobuf:"varint,2,opt,name=slot,proto3" json:"slot,omitempty"`
 	// the embedding model's, 1024 numbers
 	Vector        []float32 `protobuf:"fixed32,3,rep,packed,name=vector,proto3" json:"vector,omitempty"`
-	Strength      float32   `protobuf:"fixed32,4,opt,name=strength,proto3" json:"strength,omitempty"`
+	Weight        float32   `protobuf:"fixed32,4,opt,name=weight,proto3" json:"weight,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveTasteRequest) Reset() {
 	*x = SaveTasteRequest{}
-	mi := &file_profile_proto_msgTypes[3]
+	mi := &file_profile_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -231,7 +339,7 @@ func (x *SaveTasteRequest) String() string {
 func (*SaveTasteRequest) ProtoMessage() {}
 
 func (x *SaveTasteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_profile_proto_msgTypes[3]
+	mi := &file_profile_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -244,7 +352,7 @@ func (x *SaveTasteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveTasteRequest.ProtoReflect.Descriptor instead.
 func (*SaveTasteRequest) Descriptor() ([]byte, []int) {
-	return file_profile_proto_rawDescGZIP(), []int{3}
+	return file_profile_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SaveTasteRequest) GetUserId() []byte {
@@ -268,9 +376,9 @@ func (x *SaveTasteRequest) GetVector() []float32 {
 	return nil
 }
 
-func (x *SaveTasteRequest) GetStrength() float32 {
+func (x *SaveTasteRequest) GetWeight() float32 {
 	if x != nil {
-		return x.Strength
+		return x.Weight
 	}
 	return 0
 }
@@ -283,7 +391,7 @@ type SaveTasteResponse struct {
 
 func (x *SaveTasteResponse) Reset() {
 	*x = SaveTasteResponse{}
-	mi := &file_profile_proto_msgTypes[4]
+	mi := &file_profile_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +403,7 @@ func (x *SaveTasteResponse) String() string {
 func (*SaveTasteResponse) ProtoMessage() {}
 
 func (x *SaveTasteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_profile_proto_msgTypes[4]
+	mi := &file_profile_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +416,7 @@ func (x *SaveTasteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveTasteResponse.ProtoReflect.Descriptor instead.
 func (*SaveTasteResponse) Descriptor() ([]byte, []int) {
-	return file_profile_proto_rawDescGZIP(), []int{4}
+	return file_profile_proto_rawDescGZIP(), []int{6}
 }
 
 type DeleteTasteRequest struct {
@@ -322,7 +430,7 @@ type DeleteTasteRequest struct {
 
 func (x *DeleteTasteRequest) Reset() {
 	*x = DeleteTasteRequest{}
-	mi := &file_profile_proto_msgTypes[5]
+	mi := &file_profile_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +442,7 @@ func (x *DeleteTasteRequest) String() string {
 func (*DeleteTasteRequest) ProtoMessage() {}
 
 func (x *DeleteTasteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_profile_proto_msgTypes[5]
+	mi := &file_profile_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +455,7 @@ func (x *DeleteTasteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTasteRequest.ProtoReflect.Descriptor instead.
 func (*DeleteTasteRequest) Descriptor() ([]byte, []int) {
-	return file_profile_proto_rawDescGZIP(), []int{5}
+	return file_profile_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DeleteTasteRequest) GetUserId() []byte {
@@ -372,7 +480,7 @@ type DeleteTasteResponse struct {
 
 func (x *DeleteTasteResponse) Reset() {
 	*x = DeleteTasteResponse{}
-	mi := &file_profile_proto_msgTypes[6]
+	mi := &file_profile_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -384,7 +492,7 @@ func (x *DeleteTasteResponse) String() string {
 func (*DeleteTasteResponse) ProtoMessage() {}
 
 func (x *DeleteTasteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_profile_proto_msgTypes[6]
+	mi := &file_profile_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -397,7 +505,7 @@ func (x *DeleteTasteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTasteResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTasteResponse) Descriptor() ([]byte, []int) {
-	return file_profile_proto_rawDescGZIP(), []int{6}
+	return file_profile_proto_rawDescGZIP(), []int{8}
 }
 
 var File_profile_proto protoreflect.FileDescriptor
@@ -416,20 +524,30 @@ const file_profile_proto_rawDesc = "" +
 	"\tlocalSpot\x18\x04 \x01(\tR\tlocalSpot\x12\x1a\n" +
 	"\bbestTrip\x18\x05 \x01(\tR\bbestTrip\x12*\n" +
 	"\x10dreamDestination\x18\x06 \x01(\tR\x10dreamDestination\x12\x18\n" +
-	"\afunFact\x18\a \x01(\tR\afunFact\"r\n" +
+	"\afunFact\x18\a \x01(\tR\afunFact\"}\n" +
+	"\x11ApplyTasteRequest\x12\x16\n" +
+	"\x06userId\x18\x01 \x01(\fR\x06userId\x12\x18\n" +
+	"\aeventId\x18\x02 \x01(\fR\aeventId\x12\x1e\n" +
+	"\n" +
+	"postVector\x18\x03 \x03(\x02R\n" +
+	"postVector\x12\x16\n" +
+	"\x06weight\x18\x04 \x01(\x02R\x06weight\"\x14\n" +
+	"\x12ApplyTasteResponse\"n\n" +
 	"\x10SaveTasteRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\fR\x06userId\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\rR\x04slot\x12\x16\n" +
-	"\x06vector\x18\x03 \x03(\x02R\x06vector\x12\x1a\n" +
-	"\bstrength\x18\x04 \x01(\x02R\bstrength\"\x13\n" +
+	"\x06vector\x18\x03 \x03(\x02R\x06vector\x12\x16\n" +
+	"\x06weight\x18\x04 \x01(\x02R\x06weight\"\x13\n" +
 	"\x11SaveTasteResponse\"@\n" +
 	"\x12DeleteTasteRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\fR\x06userId\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\rR\x04slot\"\x15\n" +
-	"\x13DeleteTasteResponse2\x8f\x02\n" +
+	"\x13DeleteTasteResponse2\xe4\x02\n" +
 	"\x0eProfileService\x12S\n" +
 	"\n" +
-	"GetProfile\x12!.profileservice.GetProfileRequest\x1a\".profileservice.GetProfileResponse\x12P\n" +
+	"GetProfile\x12!.profileservice.GetProfileRequest\x1a\".profileservice.GetProfileResponse\x12S\n" +
+	"\n" +
+	"ApplyTaste\x12!.profileservice.ApplyTasteRequest\x1a\".profileservice.ApplyTasteResponse\x12P\n" +
 	"\tSaveTaste\x12 .profileservice.SaveTasteRequest\x1a!.profileservice.SaveTasteResponse\x12V\n" +
 	"\vDeleteTaste\x12\".profileservice.DeleteTasteRequest\x1a#.profileservice.DeleteTasteResponseB\x16Z\x14backend/common/protob\x06proto3"
 
@@ -445,26 +563,30 @@ func file_profile_proto_rawDescGZIP() []byte {
 	return file_profile_proto_rawDescData
 }
 
-var file_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_profile_proto_goTypes = []any{
 	(*GetProfileRequest)(nil),   // 0: profileservice.GetProfileRequest
 	(*GetProfileResponse)(nil),  // 1: profileservice.GetProfileResponse
 	(*Profile)(nil),             // 2: profileservice.Profile
-	(*SaveTasteRequest)(nil),    // 3: profileservice.SaveTasteRequest
-	(*SaveTasteResponse)(nil),   // 4: profileservice.SaveTasteResponse
-	(*DeleteTasteRequest)(nil),  // 5: profileservice.DeleteTasteRequest
-	(*DeleteTasteResponse)(nil), // 6: profileservice.DeleteTasteResponse
+	(*ApplyTasteRequest)(nil),   // 3: profileservice.ApplyTasteRequest
+	(*ApplyTasteResponse)(nil),  // 4: profileservice.ApplyTasteResponse
+	(*SaveTasteRequest)(nil),    // 5: profileservice.SaveTasteRequest
+	(*SaveTasteResponse)(nil),   // 6: profileservice.SaveTasteResponse
+	(*DeleteTasteRequest)(nil),  // 7: profileservice.DeleteTasteRequest
+	(*DeleteTasteResponse)(nil), // 8: profileservice.DeleteTasteResponse
 }
 var file_profile_proto_depIdxs = []int32{
 	2, // 0: profileservice.GetProfileResponse.profile:type_name -> profileservice.Profile
 	0, // 1: profileservice.ProfileService.GetProfile:input_type -> profileservice.GetProfileRequest
-	3, // 2: profileservice.ProfileService.SaveTaste:input_type -> profileservice.SaveTasteRequest
-	5, // 3: profileservice.ProfileService.DeleteTaste:input_type -> profileservice.DeleteTasteRequest
-	1, // 4: profileservice.ProfileService.GetProfile:output_type -> profileservice.GetProfileResponse
-	4, // 5: profileservice.ProfileService.SaveTaste:output_type -> profileservice.SaveTasteResponse
-	6, // 6: profileservice.ProfileService.DeleteTaste:output_type -> profileservice.DeleteTasteResponse
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
+	3, // 2: profileservice.ProfileService.ApplyTaste:input_type -> profileservice.ApplyTasteRequest
+	5, // 3: profileservice.ProfileService.SaveTaste:input_type -> profileservice.SaveTasteRequest
+	7, // 4: profileservice.ProfileService.DeleteTaste:input_type -> profileservice.DeleteTasteRequest
+	1, // 5: profileservice.ProfileService.GetProfile:output_type -> profileservice.GetProfileResponse
+	4, // 6: profileservice.ProfileService.ApplyTaste:output_type -> profileservice.ApplyTasteResponse
+	6, // 7: profileservice.ProfileService.SaveTaste:output_type -> profileservice.SaveTasteResponse
+	8, // 8: profileservice.ProfileService.DeleteTaste:output_type -> profileservice.DeleteTasteResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -481,7 +603,7 @@ func file_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_profile_proto_rawDesc), len(file_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

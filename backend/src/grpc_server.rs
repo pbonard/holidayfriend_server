@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 
-use mysql_async::Pool;
+use mysql_async::{Pool, TxOpts};
 use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status, transport::Server};
 use uuid::Uuid;
@@ -14,6 +14,7 @@ use crate::db::{
     profile::{self, TasteFields},
     user_taste,
 };
+use crate::taste;
 
 mod proto {
     tonic::include_proto!("postservice");
@@ -24,8 +25,8 @@ mod profile_proto {
 }
 
 use profile_proto::{
-    DeleteTasteRequest, DeleteTasteResponse, GetProfileRequest, GetProfileResponse, Profile,
-    SaveTasteRequest, SaveTasteResponse,
+    ApplyTasteRequest, ApplyTasteResponse, DeleteTasteRequest, DeleteTasteResponse,
+    GetProfileRequest, GetProfileResponse, Profile, SaveTasteRequest, SaveTasteResponse,
     profile_service_server::{ProfileService, ProfileServiceServer},
 };
 use proto::{
@@ -83,8 +84,8 @@ struct Profiles {
     pool: Pool,
 }
 
-/// user_taste's slots: 0 is the profile's, 1..3 the behavioral ones
-const MAX_SLOT: u32 = 3;
+/// user_taste's slots: 0 is the profile's, 1..=MAX_BEHAVIORAL_SLOT the behavioral ones
+const MAX_SLOT: u32 = taste::MAX_BEHAVIORAL_SLOT as u32;
 
 fn user_id_of(bytes: &[u8]) -> Result<Uuid, Status> {
     Uuid::from_slice(bytes).map_err(|_| Status::invalid_argument("userId is not a uuid"))
@@ -120,6 +121,65 @@ impl ProfileService for Profiles {
         }))
     }
 
+    /// One transaction on the user's shard: the event marked applied, and the slot it moves. a replay of an applied
+    /// event only answers
+    async fn apply_taste(
+        &self,
+        request: Request<ApplyTasteRequest>,
+    ) -> Result<Response<ApplyTasteResponse>, Status> {
+        let request = request.into_inner();
+        let user_id = user_id_of(&request.user_id)?;
+        let event_id = Uuid::from_slice(&request.event_id)
+            .ok()
+            // its time is how long it's kept: a v4's random first bytes could put it past the cutoff at once
+            .filter(|id| id.get_version_num() == 7)
+            .ok_or_else(|| Status::invalid_argument("eventId is not a uuid v7"))?;
+        if request.post_vector.len() != user_taste::DIMENSION {
+            return Err(Status::invalid_argument(format!(
+                "postVector must have {} numbers",
+                user_taste::DIMENSION
+            )));
+        }
+        if !(request.weight > 0.0 && request.weight.is_finite()) {
+            return Err(Status::invalid_argument("weight must be above 0"));
+        }
+        let failed = |err: mysql_async::Error| {
+            tracing::error!(error = %err, %user_id, %event_id, "fail to apply a taste for grpc");
+            Status::internal("fail to apply the taste")
+        };
+        // a failure returns before commit, and dropping the transaction rolls it back
+        let mut tx = self
+            .pool
+            .start_transaction(TxOpts::default())
+            .await
+            .map_err(failed)?;
+        if !user_taste::mark_event(&mut tx, user_id, event_id)
+            .await
+            .map_err(failed)?
+        {
+            return Ok(Response::new(ApplyTasteResponse {}));
+        }
+        let tastes = user_taste::select_behavioral_for_update(&mut tx, user_id)
+            .await
+            .map_err(failed)?;
+        let new_taste: taste::NewTaste =
+            taste::compute(&tastes, &request.post_vector, request.weight);
+        user_taste::upsert(
+            &mut tx,
+            user_id,
+            new_taste.slot,
+            &new_taste.vector,
+            new_taste.weight,
+        )
+        .await
+        .map_err(failed)?;
+        user_taste::delete_old_events(&mut tx, user_id)
+            .await
+            .map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        Ok(Response::new(ApplyTasteResponse {}))
+    }
+
     async fn save_taste(
         &self,
         request: Request<SaveTasteRequest>,
@@ -138,7 +198,7 @@ impl ProfileService for Profiles {
             Status::internal("fail to save the taste")
         };
         let mut conn = self.pool.get_conn().await.map_err(failed)?;
-        user_taste::upsert(&mut conn, user_id, slot, &request.vector, request.strength)
+        user_taste::upsert(&mut conn, user_id, slot, &request.vector, request.weight)
             .await
             .map_err(failed)?;
         Ok(Response::new(SaveTasteResponse {}))
@@ -194,10 +254,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_slot_is_0_to_3() {
+    fn a_slot_is_0_to_20() {
         assert_eq!(slot_of(0).unwrap(), 0);
-        assert_eq!(slot_of(3).unwrap(), 3);
-        assert!(slot_of(4).is_err());
+        assert_eq!(slot_of(20).unwrap(), 20);
+        assert!(slot_of(21).is_err());
     }
 
     #[test]

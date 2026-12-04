@@ -12,10 +12,10 @@ import (
 )
 
 type savedTaste struct {
-	userId   uuid.UUID
-	slot     uint32
-	vector   []float32
-	strength float32
+	userId uuid.UUID
+	slot   uint32
+	vector []float32
+	weight float32
 }
 
 type deletedTaste struct {
@@ -23,8 +23,15 @@ type deletedTaste struct {
 	slot   uint32
 }
 
+type appliedTaste struct {
+	userId, eventId uuid.UUID
+	postVector      []float32
+	weight          float32
+}
+
 type fakeProfileClient struct {
 	profile *dto.Profile
+	applied []appliedTaste
 	saved   []savedTaste
 	deleted []deletedTaste
 }
@@ -33,8 +40,13 @@ func (c *fakeProfileClient) GetProfile(context.Context, uuid.UUID) (*dto.Profile
 	return c.profile, nil
 }
 
-func (c *fakeProfileClient) SaveTaste(_ context.Context, userId uuid.UUID, slot uint32, vector []float32, strength float32) error {
-	c.saved = append(c.saved, savedTaste{userId, slot, vector, strength})
+func (c *fakeProfileClient) ApplyTaste(_ context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error {
+	c.applied = append(c.applied, appliedTaste{userId, eventId, postVector, weight})
+	return nil
+}
+
+func (c *fakeProfileClient) SaveTaste(_ context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error {
+	c.saved = append(c.saved, savedTaste{userId, slot, vector, weight})
 	return nil
 }
 
@@ -61,7 +73,7 @@ func TestIndexProfileEmbedsTheAnsweredFieldsAsSlot0(t *testing.T) {
 		"My favorite local spot: Mangwon market\n"+
 		"Where I've always wanted to go: Lisbon\n"+
 		"My fun fact: I have a cat", embedding.text)
-	assert.Equal(t, []savedTaste{{userId: userId, slot: 0, vector: []float32{0.5}, strength: 1.0}}, profiles.saved)
+	assert.Equal(t, []savedTaste{{userId: userId, slot: 0, vector: []float32{0.5}, weight: 1.0}}, profiles.saved)
 	assert.Empty(t, profiles.deleted)
 }
 

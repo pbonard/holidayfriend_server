@@ -32,3 +32,11 @@ type Profile struct {
 	DreamDestination string
 	FunFact          string
 }
+
+// UserTasteEvent is what the user did with the post, by how much it says what they like
+type UserTasteEvent struct {
+	// holidayfriend-server's, made once for the event: the same in a replay or the retry job's copy
+	EventId uuid.UUID `json:"eventId"`
+	PostId  uuid.UUID `json:"postId"`
+	Weight  float32   `json:"weight"`
+}

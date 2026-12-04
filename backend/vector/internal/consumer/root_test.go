@@ -16,6 +16,7 @@ import (
 type fakeService struct {
 	indexed         []uuid.UUID
 	indexedProfiles []uuid.UUID
+	updatedTastes   []updatedTaste
 	err             error
 }
 
@@ -26,6 +27,16 @@ func (s *fakeService) IndexPost(_ context.Context, id uuid.UUID) error {
 
 func (s *fakeService) IndexProfile(_ context.Context, userId uuid.UUID) error {
 	s.indexedProfiles = append(s.indexedProfiles, userId)
+	return s.err
+}
+
+type updatedTaste struct {
+	userId, eventId, postId uuid.UUID
+	weight                  float32
+}
+
+func (s *fakeService) UpdateTaste(_ context.Context, userId, eventId, postId uuid.UUID, weight float32) error {
+	s.updatedTastes = append(s.updatedTastes, updatedTaste{userId, eventId, postId, weight})
 	return s.err
 }
 
@@ -150,4 +161,50 @@ func TestHandleLeavesACancelledRecordUnmarked(t *testing.T) {
 	err := (&Consumer{service: &fakeService{err: context.Canceled}, producer: p}).handle(ctx, record(id[:]))
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, p.sent)
+}
+
+func userTasteRecord(userId uuid.UUID, value string) *sarama.ConsumerMessage {
+	msg := record(userId[:], header(common.TaskTypeHeader, "user-taste"))
+	msg.Value = []byte(value)
+	return msg
+}
+
+func TestHandleUpdatesTheTasteOfAUserTasteTask(t *testing.T) {
+	userId, eventId, postId := uuid.UUID{15: 1}, uuid.UUID{15: 3}, uuid.UUID{15: 2}
+	s, p := &fakeService{}, &fakeProducer{}
+	msg := userTasteRecord(userId, `{"eventId":"`+eventId.String()+`","postId":"`+postId.String()+`","weight":0.15}`)
+	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
+	assert.Equal(t, []updatedTaste{{userId: userId, eventId: eventId, postId: postId, weight: 0.15}}, s.updatedTastes)
+	assert.Empty(t, s.indexed)
+	assert.Empty(t, p.sent)
+}
+
+func TestHandleDropsAUserTasteItCannotRead(t *testing.T) {
+	eventId, postId := uuid.UUID{15: 3}.String(), uuid.UUID{15: 2}.String()
+	for _, value := range []string{
+		``,
+		`not json`,
+		`{"eventId":"` + eventId + `","weight":1}`,
+		`{"postId":"` + postId + `","weight":1}`,
+		`{"eventId":"` + eventId + `","postId":"` + postId + `"}`,
+		`{"eventId":"` + eventId + `","postId":"` + postId + `","weight":-1}`,
+	} {
+		s, p := &fakeService{}, &fakeProducer{}
+		require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), userTasteRecord(uuid.UUID{15: 1}, value)))
+		assert.Empty(t, s.updatedTastes, value)
+		assert.Empty(t, s.indexed, value)
+		assert.Empty(t, p.sent, value)
+	}
+}
+
+func TestHandleSendsAFailedUserTasteToTheRetryJobWithItsValue(t *testing.T) {
+	value := `{"eventId":"` + uuid.UUID{15: 3}.String() + `","postId":"` + uuid.UUID{15: 2}.String() + `","weight":1}`
+	s, p := &fakeService{err: errors.New("the post isn't indexed yet")}, &fakeProducer{}
+	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), userTasteRecord(uuid.UUID{15: 1}, value)))
+
+	require.Len(t, p.sent, 1)
+	var e common.RetryEvent
+	require.NoError(t, json.Unmarshal(p.sent[0].value, &e))
+	assert.Equal(t, []byte(value), e.Value)
+	assert.Equal(t, map[string][]byte{common.TaskTypeHeader: []byte("user-taste")}, e.Headers)
 }

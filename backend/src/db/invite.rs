@@ -27,15 +27,16 @@ impl InviteStatus {
 /// was one, none when there's no invite or it can't be sent again yet. the age is checked in the same statement that changes it, so two sends at once can't both send
 /// it again: the second finds it sent just now
 pub async fn resend(
-    conn: &mut Conn,
+    queryable: &mut impl Queryable,
     id: Uuid,
     cutoff: Uuid,
     to_user_id: Uuid,
     from_user_id: Uuid,
     message: &str,
 ) -> mysql_async::Result<bool> {
-    conn.exec_drop(
-        r"-- sql
+    let result = queryable
+        .exec_iter(
+            r"-- sql
     UPDATE invite
     SET id = :id, message = :message, status = 'pending'
     WHERE to_user_id = :to_user_id AND from_user_id = :from_user_id
@@ -48,21 +49,23 @@ pub async fn resend(
             "from_user_id" => from_user_id.as_bytes().to_vec(),
             message,
         },
-    )
-    .await?;
-    Ok(conn.affected_rows() > 0)
+        )
+        .await?;
+    let resent = result.affected_rows() > 0;
+    result.drop_result().await?;
+    Ok(resent)
 }
 
 /// Whether it was inserted: not when the pair has one already. sharded by to_user_id, so the primary key
 /// (to_user_id, from_user_id) keeps a pair to one invite within a shard
 pub async fn insert(
-    conn: &mut Conn,
+    queryable: &mut impl Queryable,
     id: Uuid,
     to_user_id: Uuid,
     from_user_id: Uuid,
     message: &str,
 ) -> mysql_async::Result<bool> {
-    let inserted = conn
+    let inserted = queryable
         .exec_drop(
             r"-- sql
     INSERT INTO invite (id, to_user_id, from_user_id, message)

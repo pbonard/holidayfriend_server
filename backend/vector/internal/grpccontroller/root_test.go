@@ -22,6 +22,10 @@ func (s *fakeService) IndexPost(context.Context, uuid.UUID) error { return nil }
 
 func (s *fakeService) IndexProfile(context.Context, uuid.UUID) error { return nil }
 
+func (s *fakeService) UpdateTaste(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, float32) error {
+	return nil
+}
+
 func (s *fakeService) RelatedPosts(context.Context, uuid.UUID, string, string, string, int) ([]uuid.UUID, error) {
 	return s.ids, s.err
 }

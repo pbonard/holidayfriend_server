@@ -19,8 +19,8 @@ pub const REPORT_PROFILE_TASK: &str = "report-profile";
 pub const BAN_TASK: &str = "ban";
 
 /// What the vector service (backend/vector) indexes, each record says which in its "taskType" header: a changed post,
-/// "index-post", or INDEX_PROFILE_TASK, both from the cdc-job. its own topic, so an embedding doesn't hold up the
-/// reports
+/// "index-post", or INDEX_PROFILE_TASK, both from the cdc-job, or crate::taste::USER_TASTE_TASK. its own topic, so
+/// an embedding doesn't hold up the reports
 pub const VECTOR_TOPIC: &str = "holidayfriend.vector";
 /// A saved profile, an outbox row keyed by the user's id: the vector service reads the profile as it is then and
 /// embeds it as the user's slot 0 taste

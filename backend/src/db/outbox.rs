@@ -1,7 +1,10 @@
 use mysql_async::{Transaction, params, prelude::Queryable};
 use uuid::Uuid;
 
-use crate::kafka;
+use crate::{
+    kafka,
+    taste::{self, TasteEvent},
+};
 
 const AUTH_TOPIC: &str = "auth";
 
@@ -71,6 +74,27 @@ pub async fn publish_index_profile(
         kafka::VECTOR_TOPIC,
         Some(kafka::INDEX_PROFILE_TASK),
         "",
+    )
+    .await
+}
+
+/// Asks the vector service to move the user's behavioral tastes toward the post, as what they did with it says.
+/// keyed by the user, so their events are applied in order. shard_id is the id whose shard the transaction is on:
+/// the row goes there, so it stays one shard's transaction
+pub async fn publish_user_taste(
+    tx: &mut Transaction<'_>,
+    user_id: Uuid,
+    shard_id: Uuid,
+    post_id: Uuid,
+    event: TasteEvent,
+) -> mysql_async::Result<()> {
+    publish(
+        tx,
+        user_id,
+        shard_id,
+        kafka::VECTOR_TOPIC,
+        Some(taste::USER_TASTE_TASK),
+        &taste::payload(Uuid::now_v7(), post_id, event),
     )
     .await
 }
