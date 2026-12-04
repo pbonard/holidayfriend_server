@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+option go_package = "backend/common/proto";
+
+package profileservice;
+
+// the profiles and their taste vectors as vitess has them, served by holidayfriend-server. the vector service reads a
+// changed profile through it and saves its vector back, so it needs no database of its own
+service ProfileService {
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  // adds the user's vector of the slot, or replaces it
+  rpc SaveTaste(SaveTasteRequest) returns (SaveTasteResponse);
+  // of a slot that isn't there is fine
+  rpc DeleteTaste(DeleteTasteRequest) returns (DeleteTasteResponse);
+}
+
+message GetProfileRequest {
+  // the 16 bytes of the user's uuid
+  bytes userId = 1;
+}
+
+message GetProfileResponse {
+  // unset when there's no profile
+  Profile profile = 1;
+}
+
+// what of a profile says what a person likes, each "" when unanswered
+message Profile {
+  string aboutMe = 1;
+  string languages = 2;
+  string obsession = 3;
+  string localSpot = 4;
+  string bestTrip = 5;
+  string dreamDestination = 6;
+  string funFact = 7;
+}
+
+message SaveTasteRequest {
+  // the 16 bytes of the user's uuid
+  bytes userId = 1;
+  // 0 is the profile's, 1..3 the behavioral ones
+  uint32 slot = 2;
+  // the embedding model's, 1024 numbers
+  repeated float vector = 3;
+  float strength = 4;
+}
+
+message SaveTasteResponse {}
+
+message DeleteTasteRequest {
+  // the 16 bytes of the user's uuid
+  bytes userId = 1;
+  uint32 slot = 2;
+}
+
+message DeleteTasteResponse {}

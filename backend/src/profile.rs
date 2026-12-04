@@ -115,6 +115,8 @@ fn check(
 
 /// `PUT /profile`. PUT, so pressing Done again after a failed response saves the same profile instead of erroring.
 /// Errors are plain text, the web app's axios interceptor shows them as they are.
+/// The vector service is asked to embed it as the user's taste through the outbox, in the transaction that saves it:
+/// asked exactly when it's saved
 pub async fn save(
     UserId(user_id): UserId,
     State(pool): State<Pool>,
@@ -128,10 +130,17 @@ pub async fn save(
         tracing::error!(error = %err, "fail to save profile");
         (StatusCode::INTERNAL_SERVER_ERROR, "Failed to save profile")
     };
-    let mut conn = pool.get_conn().await.map_err(failed)?;
-    profile::upsert(&mut conn, user_id, &profile)
+    let mut tx = pool
+        .start_transaction(TxOpts::default())
         .await
         .map_err(failed)?;
+    profile::upsert(&mut tx, user_id, &profile)
+        .await
+        .map_err(failed)?;
+    outbox::publish_index_profile(&mut tx, user_id)
+        .await
+        .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
 
     Ok(StatusCode::NO_CONTENT)
 }

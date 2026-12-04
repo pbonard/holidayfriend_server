@@ -1,5 +1,6 @@
-//! The grpc server of the posts: the vector service reads a changed post through it to index it, so it needs no
-//! database of its own and always indexes the post as it is now.
+//! The grpc server of the posts and profiles: the vector service reads a changed post or profile through it to index
+//! it, and saves a profile's taste vector back, so it needs no database of its own and always indexes what is there
+//! now.
 
 use std::net::SocketAddr;
 
@@ -8,12 +9,25 @@ use tokio_util::sync::CancellationToken;
 use tonic::{Request, Response, Status, transport::Server};
 use uuid::Uuid;
 
-use crate::db::post::{self, PostWithPlaces};
+use crate::db::{
+    post::{self, PostWithPlaces},
+    profile::{self, TasteFields},
+    user_taste,
+};
 
 mod proto {
     tonic::include_proto!("postservice");
 }
 
+mod profile_proto {
+    tonic::include_proto!("profileservice");
+}
+
+use profile_proto::{
+    DeleteTasteRequest, DeleteTasteResponse, GetProfileRequest, GetProfileResponse, Profile,
+    SaveTasteRequest, SaveTasteResponse,
+    profile_service_server::{ProfileService, ProfileServiceServer},
+};
 use proto::{
     GetPostRequest, GetPostResponse, Place, Post,
     post_service_server::{PostService, PostServiceServer},
@@ -65,6 +79,102 @@ fn to_proto(post: PostWithPlaces) -> Post {
     }
 }
 
+struct Profiles {
+    pool: Pool,
+}
+
+/// user_taste's slots: 0 is the profile's, 1..3 the behavioral ones
+const MAX_SLOT: u32 = 3;
+
+fn user_id_of(bytes: &[u8]) -> Result<Uuid, Status> {
+    Uuid::from_slice(bytes).map_err(|_| Status::invalid_argument("userId is not a uuid"))
+}
+
+fn slot_of(slot: u32) -> Result<u8, Status> {
+    if slot > MAX_SLOT {
+        return Err(Status::invalid_argument(format!(
+            "slot must be 0 to {MAX_SLOT}"
+        )));
+    }
+    Ok(slot as u8)
+}
+
+#[tonic::async_trait]
+impl ProfileService for Profiles {
+    /// What of the profile says what they like, unset when they have none
+    async fn get_profile(
+        &self,
+        request: Request<GetProfileRequest>,
+    ) -> Result<Response<GetProfileResponse>, Status> {
+        let user_id = user_id_of(&request.get_ref().user_id)?;
+        let failed = |err: mysql_async::Error| {
+            tracing::error!(error = %err, %user_id, "fail to get a profile for grpc");
+            Status::internal("fail to get the profile")
+        };
+        let mut conn = self.pool.get_conn().await.map_err(failed)?;
+        let found = profile::select_taste_fields(&mut conn, user_id)
+            .await
+            .map_err(failed)?;
+        Ok(Response::new(GetProfileResponse {
+            profile: found.map(profile_to_proto),
+        }))
+    }
+
+    async fn save_taste(
+        &self,
+        request: Request<SaveTasteRequest>,
+    ) -> Result<Response<SaveTasteResponse>, Status> {
+        let request = request.into_inner();
+        let user_id = user_id_of(&request.user_id)?;
+        let slot = slot_of(request.slot)?;
+        if request.vector.len() != user_taste::DIMENSION {
+            return Err(Status::invalid_argument(format!(
+                "vector must have {} numbers",
+                user_taste::DIMENSION
+            )));
+        }
+        let failed = |err: mysql_async::Error| {
+            tracing::error!(error = %err, %user_id, slot, "fail to save a taste for grpc");
+            Status::internal("fail to save the taste")
+        };
+        let mut conn = self.pool.get_conn().await.map_err(failed)?;
+        user_taste::upsert(&mut conn, user_id, slot, &request.vector, request.strength)
+            .await
+            .map_err(failed)?;
+        Ok(Response::new(SaveTasteResponse {}))
+    }
+
+    async fn delete_taste(
+        &self,
+        request: Request<DeleteTasteRequest>,
+    ) -> Result<Response<DeleteTasteResponse>, Status> {
+        let request = request.into_inner();
+        let user_id = user_id_of(&request.user_id)?;
+        let slot = slot_of(request.slot)?;
+        let failed = |err: mysql_async::Error| {
+            tracing::error!(error = %err, %user_id, slot, "fail to delete a taste for grpc");
+            Status::internal("fail to delete the taste")
+        };
+        let mut conn = self.pool.get_conn().await.map_err(failed)?;
+        user_taste::delete(&mut conn, user_id, slot)
+            .await
+            .map_err(failed)?;
+        Ok(Response::new(DeleteTasteResponse {}))
+    }
+}
+
+fn profile_to_proto(fields: TasteFields) -> Profile {
+    Profile {
+        about_me: fields.about_me,
+        languages: fields.languages,
+        obsession: fields.obsession,
+        local_spot: fields.local_spot,
+        best_trip: fields.best_trip,
+        dream_destination: fields.dream_destination,
+        fun_fact: fields.fun_fact,
+    }
+}
+
 /// Serves until `shutdown`, then finishes the calls it has
 pub async fn serve(pool: Pool, shutdown: CancellationToken) -> Result<(), tonic::transport::Error> {
     let address: SocketAddr = ADDRESS.parse().unwrap_or_else(|err| {
@@ -73,7 +183,8 @@ pub async fn serve(pool: Pool, shutdown: CancellationToken) -> Result<(), tonic:
     });
     tracing::info!("grpc listening on {ADDRESS}");
     Server::builder()
-        .add_service(PostServiceServer::new(Posts { pool }))
+        .add_service(PostServiceServer::new(Posts { pool: pool.clone() }))
+        .add_service(ProfileServiceServer::new(Profiles { pool }))
         .serve_with_shutdown(address, shutdown.cancelled_owned())
         .await
 }
@@ -81,6 +192,13 @@ pub async fn serve(pool: Pool, shutdown: CancellationToken) -> Result<(), tonic:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slot_is_0_to_3() {
+        assert_eq!(slot_of(0).unwrap(), 0);
+        assert_eq!(slot_of(3).unwrap(), 3);
+        assert!(slot_of(4).is_err());
+    }
 
     #[test]
     fn a_post_keeps_its_ids_as_bytes_and_every_city() {

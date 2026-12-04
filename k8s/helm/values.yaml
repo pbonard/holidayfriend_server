@@ -19,8 +19,8 @@ apps:
     memoryRequests: "64Mi"
     memoryLimits: "128Mi"
   # indexes the posts of the holidayfriend.vector topic in milvus and answers server's RelatedPosts over grpc
-  # (backend/vector). no routePath: only server calls it, on its grpc port. no mysql: it reads a
-  # changed post through server's grpc
+  # (backend/vector), and embeds the profiles of the topic as their user_taste slot 0. no routePath: only server
+  # calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste, through server's grpc
   vector:
     image: "holidayfriend/vector:9ba97a2"
     kafka: true

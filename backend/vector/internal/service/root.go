@@ -14,14 +14,18 @@ type Service interface {
 	// RelatedPosts is the posts most like the post of id by people of the role: of the city first, then of the rest
 	// of its country. the nearest first, none when it isn't indexed yet
 	RelatedPosts(ctx context.Context, id uuid.UUID, role, country, city string, limit int) ([]uuid.UUID, error)
+	// IndexProfile saves the answered fields of the user's profile as it is now as their slot 0 taste, or takes it
+	// out when the profile is gone or none is answered. doing it again is fine, like IndexPost
+	IndexProfile(ctx context.Context, userId uuid.UUID) error
 }
 
 type service struct {
-	post      client.PostClient
-	embedding client.EmbeddingClient
-	milvus    client.MilvusClient
+	postClient      client.PostClient
+	profileClient   client.ProfileClient
+	embeddingClient client.EmbeddingClient
+	milvusClient    client.MilvusClient
 }
 
-func NewService(p client.PostClient, e client.EmbeddingClient, m client.MilvusClient) Service {
-	return &service{post: p, embedding: e, milvus: m}
+func NewService(p client.PostClient, pr client.ProfileClient, e client.EmbeddingClient, m client.MilvusClient) Service {
+	return &service{postClient: p, profileClient: pr, embeddingClient: e, milvusClient: m}
 }

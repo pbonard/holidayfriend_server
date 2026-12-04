@@ -16,10 +16,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// Topic is the posts that changed, keyed by post id: my-server's cdc-job sends one for every change of a post row,
-// k8s/holidayfriend-backfill-job.yaml one for every post. its own topic, so a burst of them doesn't hold up the reports
-// on the holidayfriend topic
+// Topic is what to index, by the record's taskType header. indexPostTask keyed by post id: my-server's cdc-job sends
+// one for every change of a post row, k8s/holidayfriend-backfill-job.yaml one for every post. indexProfileTask keyed by
+// user id: the cdc-job sends one for every profile holidayfriend-server saves, from its outbox row. its own topic, so a burst of them doesn't hold up
+// the reports on the holidayfriend topic
 const Topic = "holidayfriend.vector"
+
+// indexProfileTask is holidayfriend-server's kafka::INDEX_PROFILE_TASK. a record of any other taskType, "index-post"
+// or none, is a post's
+const indexProfileTask = "index-profile"
 
 // groupId is the consumer group, and the prefix of the retry job's partitionId of this group's failed records
 const groupId = "holidayfriend.vector"
@@ -118,27 +123,34 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return consumeErr
 }
 
-// handle is one record: the post is indexed, or handed to the retry job when it couldn't be. an error only when
+// handle is one record: the post or profile is indexed, or handed to the retry job when it couldn't be. an error only when
 // neither worked
 func (c *Consumer) handle(ctx context.Context, message *sarama.ConsumerMessage) error {
-	retryPartitionId := ""
+	retryPartitionId, taskType := "", ""
 	for _, h := range message.Headers {
-		if string(h.Key) == common.PartitionIdHeader {
+		switch string(h.Key) {
+		case common.PartitionIdHeader:
 			retryPartitionId = string(h.Value)
+		case common.TaskTypeHeader:
+			taskType = string(h.Value)
 		}
 	}
 	// the retry job's record for another group, should one ever share the topic
 	if retryPartitionId != "" && !strings.HasPrefix(retryPartitionId, groupId+":") {
 		return nil
 	}
-	// only the key: the post is read as it is now, and a deleted one's value is null. a key that isn't a uuid is
-	// dropped, retrying won't fix it
-	postId, err := uuid.FromBytes(message.Key)
+	// only the key: the post or profile is read as it is now, and a deleted post's value is null. a key that isn't a
+	// uuid is dropped, retrying won't fix it
+	id, err := uuid.FromBytes(message.Key)
 	if err != nil {
-		slog.Error("fail to parse record key", "err", err, "key", message.Key)
+		slog.Error("fail to parse record key", "err", err, "key", message.Key, "taskType", taskType)
 		return nil
 	}
-	err = c.service.IndexPost(ctx, postId)
+	if taskType == indexProfileTask {
+		err = c.service.IndexProfile(ctx, id)
+	} else {
+		err = c.service.IndexPost(ctx, id)
+	}
 	if err == nil {
 		return nil
 	}
@@ -150,7 +162,8 @@ func (c *Consumer) handle(ctx context.Context, message *sarama.ConsumerMessage) 
 		"topic", message.Topic,
 		"partition", message.Partition,
 		"offset", message.Offset,
-		"postId", postId,
+		"taskType", taskType,
+		"id", id,
 		"reason", err.Error())
 	e := retryEvent(message, retryPartitionId, err.Error())
 	// keyed by partition id so the events of one retry stay ordered in the job
