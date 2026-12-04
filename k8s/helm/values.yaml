@@ -10,7 +10,6 @@ circuitBreaker:
 apps:
   server:
     image: "holidayfriend/server:9ba97a2"
-    port: 8080
     # longer than the / of web-route, so the gateway sends this path here instead of to the web app
     routePath: /api
     # MYSQL_USERNAME and MYSQL_PASSWORD
@@ -24,9 +23,6 @@ apps:
   # changed post through server's grpc
   vector:
     image: "holidayfriend/vector:9ba97a2"
-    port: 50051
-    portName: grpc
-    # the kafka-user and cluster ca certs: the holidayfriend.vector topic, and the retry job's topic
     kafka: true
     memoryRequests: "64Mi"
     memoryLimits: "256Mi"
