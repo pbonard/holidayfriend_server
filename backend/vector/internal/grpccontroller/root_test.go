@@ -2,6 +2,7 @@ package grpccontroller
 
 import (
 	"backend/common/proto"
+	"backend/vector/internal/dto"
 	"context"
 	"errors"
 	"testing"
@@ -22,7 +23,7 @@ func (s *fakeService) IndexPost(context.Context, uuid.UUID) error { return nil }
 
 func (s *fakeService) IndexProfile(context.Context, uuid.UUID) error { return nil }
 
-func (s *fakeService) UpdateTaste(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, float32) error {
+func (s *fakeService) UpdateTaste(context.Context, uuid.UUID, dto.UserTasteEvent) error {
 	return nil
 }
 

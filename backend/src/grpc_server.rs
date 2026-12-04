@@ -122,7 +122,8 @@ impl ProfileService for Profiles {
     }
 
     /// One transaction on the user's shard: the event marked applied, and the slot it moves. a replay of an applied
-    /// event only answers
+    /// event only answers. a profile's vector is its slot 0, read before on its own shard: none, not embedded or
+    /// gone, or the user's own, and there's nothing to move toward
     async fn apply_taste(
         &self,
         request: Request<ApplyTasteRequest>,
@@ -134,12 +135,6 @@ impl ProfileService for Profiles {
             // its time is how long it's kept: a v4's random first bytes could put it past the cutoff at once
             .filter(|id| id.get_version_num() == 7)
             .ok_or_else(|| Status::invalid_argument("eventId is not a uuid v7"))?;
-        if request.post_vector.len() != user_taste::DIMENSION {
-            return Err(Status::invalid_argument(format!(
-                "postVector must have {} numbers",
-                user_taste::DIMENSION
-            )));
-        }
         if !(request.weight > 0.0 && request.weight.is_finite()) {
             return Err(Status::invalid_argument("weight must be above 0"));
         }
@@ -147,6 +142,33 @@ impl ProfileService for Profiles {
             tracing::error!(error = %err, %user_id, %event_id, "fail to apply a taste for grpc");
             Status::internal("fail to apply the taste")
         };
+        let vector = if request.profile_user_id.is_empty() {
+            request.post_vector
+        } else {
+            if !request.post_vector.is_empty() {
+                return Err(Status::invalid_argument(
+                    "postVector or profileUserId, not both",
+                ));
+            }
+            let profile_user_id = user_id_of(&request.profile_user_id)?;
+            if profile_user_id == user_id {
+                return Ok(Response::new(ApplyTasteResponse {}));
+            }
+            let mut conn = self.pool.get_conn().await.map_err(failed)?;
+            match user_taste::select_vector(&mut conn, profile_user_id, taste::PROFILE_SLOT)
+                .await
+                .map_err(failed)?
+            {
+                Some(vector) => vector,
+                None => return Ok(Response::new(ApplyTasteResponse {})),
+            }
+        };
+        if vector.len() != user_taste::DIMENSION {
+            return Err(Status::invalid_argument(format!(
+                "the vector must have {} numbers",
+                user_taste::DIMENSION
+            )));
+        }
         // a failure returns before commit, and dropping the transaction rolls it back
         let mut tx = self
             .pool
@@ -162,8 +184,7 @@ impl ProfileService for Profiles {
         let tastes = user_taste::select_behavioral_for_update(&mut tx, user_id)
             .await
             .map_err(failed)?;
-        let new_taste: taste::NewTaste =
-            taste::compute(&tastes, &request.post_vector, request.weight);
+        let new_taste: taste::NewTaste = taste::compute(&tastes, &vector, request.weight);
         user_taste::upsert(
             &mut tx,
             user_id,

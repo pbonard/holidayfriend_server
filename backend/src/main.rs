@@ -146,6 +146,7 @@ async fn main() {
         .route("/profile", get(profile::get).put(profile::save))
         .route("/profile/brief/my", get(profile::get_my_brief))
         .route("/profile/report", post(profile::report))
+        .route("/profile/view", post(profile::view))
         .nest(
             "/post",
             Router::new()

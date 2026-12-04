@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     kafka,
-    taste::{self, TasteEvent},
+    taste::{self, Target, TasteEvent},
 };
 
 const AUTH_TOPIC: &str = "auth";
@@ -78,14 +78,14 @@ pub async fn publish_index_profile(
     .await
 }
 
-/// Asks the vector service to move the user's behavioral tastes toward the post, as what they did with it says.
+/// Asks the vector service to move the user's behavioral tastes toward the target, as what they did with it says.
 /// keyed by the user, so their events are applied in order. shard_id is the id whose shard the transaction is on:
 /// the row goes there, so it stays one shard's transaction
 pub async fn publish_user_taste(
     tx: &mut Transaction<'_>,
     user_id: Uuid,
     shard_id: Uuid,
-    post_id: Uuid,
+    target: Target,
     event: TasteEvent,
 ) -> mysql_async::Result<()> {
     publish(
@@ -94,7 +94,7 @@ pub async fn publish_user_taste(
         shard_id,
         kafka::VECTOR_TOPIC,
         Some(taste::USER_TASTE_TASK),
-        &taste::payload(Uuid::now_v7(), post_id, event),
+        &taste::payload(Uuid::now_v7(), target, event),
     )
     .await
 }

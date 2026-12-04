@@ -20,6 +20,9 @@ type ProfileClient interface {
 	GetProfile(ctx context.Context, userId uuid.UUID) (*dto.Profile, error)
 	// ApplyTaste moves the user's behavioral tastes toward the post's vector, once per eventId: a replay does nothing
 	ApplyTaste(ctx context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error
+	// ApplyProfileTaste is ApplyTaste toward the profile's slot 0 taste, which holidayfriend-server reads: nothing when
+	// it has none
+	ApplyProfileTaste(ctx context.Context, userId, eventId, profileUserId uuid.UUID, weight float32) error
 	// SaveTaste adds the user's vector of the slot, or replaces it
 	SaveTaste(ctx context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error
 	// DeleteTaste of a slot that isn't there is fine
@@ -54,6 +57,16 @@ func (c *profileClient) ApplyTaste(ctx context.Context, userId, eventId uuid.UUI
 	_, err := c.client.ApplyTaste(ctx, &proto.ApplyTasteRequest{UserId: userId[:], EventId: eventId[:], PostVector: postVector, Weight: weight})
 	if err != nil {
 		return fmt.Errorf("fail to apply a taste: %w", err)
+	}
+	return nil
+}
+
+func (c *profileClient) ApplyProfileTaste(ctx context.Context, userId, eventId, profileUserId uuid.UUID, weight float32) error {
+	ctx, cancel := context.WithTimeout(ctx, profileCallTimeout)
+	defer cancel()
+	_, err := c.client.ApplyTaste(ctx, &proto.ApplyTasteRequest{UserId: userId[:], EventId: eventId[:], ProfileUserId: profileUserId[:], Weight: weight})
+	if err != nil {
+		return fmt.Errorf("fail to apply a profile's taste: %w", err)
 	}
 	return nil
 }

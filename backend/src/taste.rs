@@ -7,6 +7,8 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+/// user_taste's slot of the profile, embedded from what the person wrote about themselves
+pub const PROFILE_SLOT: u8 = 0;
 /// The last of user_taste's behavioral slots
 pub const MAX_BEHAVIORAL_SLOT: u8 = 20;
 /// The cosine similarity from which a post is of a slot's taste, and grows it instead of taking a slot of its own
@@ -153,13 +155,25 @@ fn normalize(vector: &[f32]) -> Vec<f32> {
 /// The vector service's userTasteTask
 pub const USER_TASTE_TASK: &str = "user-taste";
 
-/// What was done with the post, the more it says about what they like the more it weighs
+/// What the person did something with: a post, its vector from milvus, or someone's profile, its user id: their
+/// slot 0 taste. both of the embedding model's, so either moves the same behavioral tastes. in the record as its id
+/// and its idType, "post" or "profile"
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "idType", content = "id", rename_all = "lowercase")]
+pub enum Target {
+    Post(Uuid),
+    Profile(Uuid),
+}
+
+/// What was done with the target, the more it says about what they like the more it weighs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TasteEvent {
-    /// an invite sent to its author from the post
+    /// an invite sent to its author from the post, or to the person from their profile
     Invite,
     /// their own post, written or edited
     OwnPost,
+    /// an invite from the person accepted: they chose to meet them, but the sender chose them first
+    Accept,
     /// its page opened
     View,
 }
@@ -169,6 +183,7 @@ impl TasteEvent {
         match self {
             TasteEvent::Invite => 1.0,
             TasteEvent::OwnPost => 0.7,
+            TasteEvent::Accept => 0.5,
             TasteEvent::View => 0.15,
         }
     }
@@ -180,15 +195,16 @@ impl TasteEvent {
 struct UserTasteEvent {
     /// this event's own, made once with its outbox row: the retry job and a replay send the same, so it's applied once
     event_id: Uuid,
-    post_id: Uuid,
+    #[serde(flatten)]
+    target: Target,
     weight: f32,
 }
 
 /// The record's value, the outbox row's payload
-pub fn payload(event_id: Uuid, post_id: Uuid, event: TasteEvent) -> String {
+pub fn payload(event_id: Uuid, target: Target, event: TasteEvent) -> String {
     serde_json::to_string(&UserTasteEvent {
         event_id,
-        post_id,
+        target,
         weight: event.weight(),
     })
     .unwrap_or_default()
@@ -290,10 +306,26 @@ mod tests {
     }
 
     #[test]
-    fn a_value_is_the_event_id_the_post_id_and_the_events_weight() {
+    fn a_value_is_the_event_id_the_post_and_the_events_weight() {
         assert_eq!(
-            payload(Uuid::from_u128(2), Uuid::from_u128(1), TasteEvent::View),
-            r#"{"eventId":"00000000-0000-0000-0000-000000000002","postId":"00000000-0000-0000-0000-000000000001","weight":0.15}"#
+            payload(
+                Uuid::from_u128(2),
+                Target::Post(Uuid::from_u128(1)),
+                TasteEvent::View
+            ),
+            r#"{"eventId":"00000000-0000-0000-0000-000000000002","idType":"post","id":"00000000-0000-0000-0000-000000000001","weight":0.15}"#
+        );
+    }
+
+    #[test]
+    fn a_profiles_value_is_its_user_id_of_id_type_profile() {
+        assert_eq!(
+            payload(
+                Uuid::from_u128(2),
+                Target::Profile(Uuid::from_u128(1)),
+                TasteEvent::Invite
+            ),
+            r#"{"eventId":"00000000-0000-0000-0000-000000000002","idType":"profile","id":"00000000-0000-0000-0000-000000000001","weight":1.0}"#
         );
     }
 
@@ -301,6 +333,7 @@ mod tests {
     fn an_invite_weighs_most_and_a_view_least() {
         assert_eq!(TasteEvent::Invite.weight(), 1.0);
         assert_eq!(TasteEvent::OwnPost.weight(), 0.7);
+        assert_eq!(TasteEvent::Accept.weight(), 0.5);
         assert_eq!(TasteEvent::View.weight(), 0.15);
     }
 }

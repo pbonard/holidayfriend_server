@@ -20,6 +20,7 @@ use crate::{
         producer::{self, Producer},
     },
     moderation_client::ModerationClient,
+    taste::{self, Target, TasteEvent},
 };
 
 const MAX_NAME: usize = 30;
@@ -232,6 +233,38 @@ pub async fn get(
         birth_decade: profile.birth_decade,
         fun_fact: profile.fun_fact,
     }))
+}
+
+/// `POST /profile/view`: the person asking opened someone's profile page, a TasteEvent::View of it. the page sends
+/// it, not GET /profile: chats read profiles too. their own page says nothing. nothing is written with it, so
+/// straight to kafka, no outbox
+pub async fn view(
+    UserId(user_id): UserId,
+    State(producer): State<Producer>,
+    Json(IdStruct { id }): Json<IdStruct>,
+) -> Result<StatusCode, (StatusCode, &'static str)> {
+    if id == user_id {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    producer::send(
+        &producer,
+        kafka::VECTOR_TOPIC,
+        user_id.as_bytes(),
+        Some(taste::payload(Uuid::now_v7(), Target::Profile(id), TasteEvent::View).as_bytes()),
+        vec![(
+            kafka::TASK_TYPE_HEADER.to_string(),
+            taste::USER_TASTE_TASK.as_bytes().to_vec(),
+        )],
+    )
+    .await
+    .map_err(|err| {
+        tracing::error!(error = %err, %user_id, profile_id = %id, "fail to publish a profile view");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to view the profile",
+        )
+    })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn report(
