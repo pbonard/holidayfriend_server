@@ -42,6 +42,20 @@ func TestTheCollectionHasEveryFieldAnUpsertSends(t *testing.T) {
 	assert.ElementsMatch(t, fields, sent)
 }
 
+func TestTheCollectionIndexesTheVectorAndThePlaces(t *testing.T) {
+	indexes := map[string]string{}
+	for _, option := range postCollectionOption().Indexes() {
+		request := option.Request()
+		assert.Equal(t, request.GetFieldName(), request.GetIndexName())
+		for _, param := range request.GetExtraParams() {
+			if param.GetKey() == "index_type" {
+				indexes[request.GetFieldName()] = param.GetValue()
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{"vector": "AUTOINDEX", "countries": "INVERTED", "cities": "INVERTED"}, indexes)
+}
+
 func TestRelatedFilterByRoleAndPlaceWithoutTheExcluded(t *testing.T) {
 	relatedTo := Related{Role: "traveler", Country: "CN", City: "Xi'an"}
 	excluded := uuid.MustParse("00000000-0000-0000-0000-000000000001")

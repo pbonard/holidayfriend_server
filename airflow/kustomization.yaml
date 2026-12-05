@@ -1,0 +1,23 @@
+# holidayfriend's airflow dags and what they run, applied by hand outside helm/ so argo cd doesn't sync it:
+#   kubectl apply -k airflow/
+# airflow itself is my-infra's helm_release.airflow, it mounts airflow-dags as its dags folder and sees a change in a
+# minute or two. the pods' image, python and the packages, is airflow/centroids/Dockerfile's, .github/workflows builds
+# it. tests: cd airflow/centroids && python -m unittest, with requirements.txt installed
+resources:
+  - rbac.yaml
+generatorOptions:
+  # the dag and the chart name the config maps
+  disableNameSuffixHash: true
+configMapGenerator:
+  # the dags folder. .airflowignore skips the ..data folders a config map's mount has, airflow sees them as a loop
+  - name: airflow-dags
+    namespace: airflow
+    files:
+      - dags/holidayfriend_centroids.py
+      - dags/.airflowignore
+  - name: holidayfriend-centroids
+    namespace: holidayfriend
+    files:
+      - centroids/centroids.py
+      # the places, holidayfriend-web's scripts/gen_cities.mjs writes it
+      - centroids/cities.json

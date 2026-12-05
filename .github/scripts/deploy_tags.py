@@ -93,9 +93,15 @@ def deploy(helm_values_path: str, images: list[str], sha: str, branch: str) -> N
     sys.exit(f"could not push the tags after {ATTEMPTS} attempts")
 
 
+def deployed_images(services: list[dict]) -> list[str]:
+    """The images of values.yaml among the services. one with "deploy": false has none there, like the centroids job's,
+    which its dag names"""
+    return [s["image"] for s in services if s.get("deploy", True)]
+
+
 def main() -> None:
     # every changed service was built, so all of them are deployed
-    images = [s["image"] for s in json.loads(os.environ["SERVICES"])]
+    images = deployed_images(json.loads(os.environ["SERVICES"]))
     deploy(os.environ["HELM_VALUES_PATH"], images, os.environ["GITHUB_SHA"], os.environ["GITHUB_REF_NAME"])
 
 

@@ -68,6 +68,18 @@ jobs:
         working-directory: ${{ matrix.service.context }}
         run: go test ./...
 
+      - name: set up python
+        if: matrix.service.language == 'python'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      # the image only installs the packages, the tests run here with the same ones
+      - name: test
+        if: matrix.service.language == 'python'
+        working-directory: ${{ matrix.service.context }}
+        run: pip install -r requirements.txt && python -m unittest
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:

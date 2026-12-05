@@ -26,5 +26,16 @@
       "backend/go.mod",
       "backend/go.sum"
     ]
+  },
+  {
+    "name": "centroids",
+    "language": "python",
+    "image": "holidayfriend/centroids",
+    "dockerfile": "./airflow/centroids/Dockerfile",
+    "context": "./airflow/centroids",
+    "paths": [
+      "airflow/centroids/"
+    ],
+    "deploy": false
   }
 ]

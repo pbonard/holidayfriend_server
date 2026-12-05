@@ -1,0 +1,1071 @@
+{
+  "AD": [
+    "Andorra la Vella"
+  ],
+  "AE": [
+    "Abu Dhabi",
+    "Dubai",
+    "Sharjah"
+  ],
+  "AF": [
+    "Herat",
+    "Kabul",
+    "Mazar-i-Sharif"
+  ],
+  "AG": [
+    "St. John's"
+  ],
+  "AL": [
+    "Durrës",
+    "Tirana",
+    "Vlorë"
+  ],
+  "AM": [
+    "Gyumri",
+    "Yerevan"
+  ],
+  "AO": [
+    "Benguela",
+    "Luanda"
+  ],
+  "AR": [
+    "Buenos Aires",
+    "Córdoba",
+    "Mendoza",
+    "Rosario",
+    "Salta"
+  ],
+  "AT": [
+    "Graz",
+    "Innsbruck",
+    "Salzburg",
+    "Vienna"
+  ],
+  "AU": [
+    "Adelaide",
+    "Brisbane",
+    "Cairns",
+    "Canberra",
+    "Gold Coast",
+    "Melbourne",
+    "Perth",
+    "Sydney"
+  ],
+  "AZ": [
+    "Baku",
+    "Ganja"
+  ],
+  "BA": [
+    "Banja Luka",
+    "Mostar",
+    "Sarajevo"
+  ],
+  "BB": [
+    "Bridgetown"
+  ],
+  "BD": [
+    "Chittagong",
+    "Dhaka",
+    "Sylhet"
+  ],
+  "BE": [
+    "Antwerp",
+    "Bruges",
+    "Brussels",
+    "Ghent"
+  ],
+  "BF": [
+    "Bobo-Dioulasso",
+    "Ouagadougou"
+  ],
+  "BG": [
+    "Plovdiv",
+    "Sofia",
+    "Varna"
+  ],
+  "BH": [
+    "Manama"
+  ],
+  "BI": [
+    "Bujumbura",
+    "Gitega"
+  ],
+  "BJ": [
+    "Cotonou",
+    "Porto-Novo"
+  ],
+  "BN": [
+    "Bandar Seri Begawan"
+  ],
+  "BO": [
+    "Cochabamba",
+    "La Paz",
+    "Santa Cruz de la Sierra",
+    "Sucre"
+  ],
+  "BR": [
+    "Belo Horizonte",
+    "Brasília",
+    "Florianópolis",
+    "Fortaleza",
+    "Rio de Janeiro",
+    "Salvador",
+    "São Paulo"
+  ],
+  "BS": [
+    "Nassau"
+  ],
+  "BT": [
+    "Paro",
+    "Thimphu"
+  ],
+  "BW": [
+    "Francistown",
+    "Gaborone",
+    "Maun"
+  ],
+  "BY": [
+    "Brest",
+    "Minsk"
+  ],
+  "BZ": [
+    "Belize City",
+    "Belmopan",
+    "San Pedro"
+  ],
+  "CA": [
+    "Calgary",
+    "Montreal",
+    "Ottawa",
+    "Quebec City",
+    "Toronto",
+    "Vancouver"
+  ],
+  "CD": [
+    "Goma",
+    "Kinshasa",
+    "Lubumbashi"
+  ],
+  "CF": [
+    "Bangui"
+  ],
+  "CG": [
+    "Brazzaville",
+    "Pointe-Noire"
+  ],
+  "CH": [
+    "Basel",
+    "Bern",
+    "Geneva",
+    "Lausanne",
+    "Zurich"
+  ],
+  "CI": [
+    "Abidjan",
+    "Yamoussoukro"
+  ],
+  "CL": [
+    "Concepción",
+    "Puerto Natales",
+    "Santiago",
+    "Valparaíso"
+  ],
+  "CM": [
+    "Douala",
+    "Yaoundé"
+  ],
+  "CN": [
+    "Beijing",
+    "Chengdu",
+    "Guangzhou",
+    "Hangzhou",
+    "Shanghai",
+    "Shenzhen",
+    "Xi'an"
+  ],
+  "CO": [
+    "Bogotá",
+    "Cali",
+    "Cartagena",
+    "Medellín"
+  ],
+  "CR": [
+    "La Fortuna",
+    "Liberia",
+    "San José"
+  ],
+  "CU": [
+    "Havana",
+    "Santiago de Cuba",
+    "Trinidad"
+  ],
+  "CV": [
+    "Mindelo",
+    "Praia"
+  ],
+  "CY": [
+    "Larnaca",
+    "Limassol",
+    "Nicosia",
+    "Paphos"
+  ],
+  "CZ": [
+    "Brno",
+    "Český Krumlov",
+    "Prague"
+  ],
+  "DE": [
+    "Berlin",
+    "Cologne",
+    "Frankfurt",
+    "Hamburg",
+    "Munich",
+    "Stuttgart"
+  ],
+  "DJ": [
+    "Djibouti City"
+  ],
+  "DK": [
+    "Aarhus",
+    "Copenhagen",
+    "Odense"
+  ],
+  "DM": [
+    "Roseau"
+  ],
+  "DO": [
+    "Puerto Plata",
+    "Punta Cana",
+    "Santo Domingo"
+  ],
+  "DZ": [
+    "Algiers",
+    "Constantine",
+    "Oran"
+  ],
+  "EC": [
+    "Cuenca",
+    "Guayaquil",
+    "Quito"
+  ],
+  "EE": [
+    "Tallinn",
+    "Tartu"
+  ],
+  "EG": [
+    "Alexandria",
+    "Cairo",
+    "Luxor",
+    "Sharm El Sheikh"
+  ],
+  "ER": [
+    "Asmara"
+  ],
+  "ES": [
+    "Barcelona",
+    "Bilbao",
+    "Madrid",
+    "Málaga",
+    "Seville",
+    "Valencia"
+  ],
+  "ET": [
+    "Addis Ababa",
+    "Bahir Dar"
+  ],
+  "FI": [
+    "Helsinki",
+    "Rovaniemi",
+    "Tampere",
+    "Turku"
+  ],
+  "FJ": [
+    "Nadi",
+    "Suva"
+  ],
+  "FM": [
+    "Palikir",
+    "Pohnpei"
+  ],
+  "FR": [
+    "Bordeaux",
+    "Lyon",
+    "Marseille",
+    "Nantes",
+    "Nice",
+    "Paris",
+    "Toulouse"
+  ],
+  "GA": [
+    "Libreville",
+    "Port-Gentil"
+  ],
+  "GB": [
+    "Belfast",
+    "Birmingham",
+    "Bristol",
+    "Cardiff",
+    "Edinburgh",
+    "Glasgow",
+    "Liverpool",
+    "London",
+    "Manchester"
+  ],
+  "GD": [
+    "St. George's"
+  ],
+  "GE": [
+    "Batumi",
+    "Kutaisi",
+    "Tbilisi"
+  ],
+  "GH": [
+    "Accra",
+    "Cape Coast",
+    "Kumasi"
+  ],
+  "GM": [
+    "Banjul",
+    "Serekunda"
+  ],
+  "GN": [
+    "Conakry"
+  ],
+  "GQ": [
+    "Bata",
+    "Malabo"
+  ],
+  "GR": [
+    "Athens",
+    "Crete",
+    "Santorini",
+    "Thessaloniki"
+  ],
+  "GT": [
+    "Antigua Guatemala",
+    "Guatemala City",
+    "Quetzaltenango"
+  ],
+  "GU": [
+    "Dededo",
+    "Hagåtña",
+    "Tamuning"
+  ],
+  "GW": [
+    "Bissau"
+  ],
+  "GY": [
+    "Georgetown"
+  ],
+  "HK": [
+    "Hong Kong"
+  ],
+  "HN": [
+    "Roatán",
+    "San Pedro Sula",
+    "Tegucigalpa"
+  ],
+  "HR": [
+    "Dubrovnik",
+    "Split",
+    "Zagreb"
+  ],
+  "HT": [
+    "Cap-Haïtien",
+    "Port-au-Prince"
+  ],
+  "HU": [
+    "Budapest",
+    "Debrecen",
+    "Szeged"
+  ],
+  "ID": [
+    "Bali",
+    "Bandung",
+    "Jakarta",
+    "Surabaya",
+    "Yogyakarta"
+  ],
+  "IE": [
+    "Cork",
+    "Dublin",
+    "Galway"
+  ],
+  "IL": [
+    "Haifa",
+    "Jerusalem",
+    "Tel Aviv"
+  ],
+  "IN": [
+    "Bengaluru",
+    "Chennai",
+    "Delhi",
+    "Goa",
+    "Hyderabad",
+    "Jaipur",
+    "Kolkata",
+    "Mumbai"
+  ],
+  "IQ": [
+    "Baghdad",
+    "Basra",
+    "Erbil"
+  ],
+  "IR": [
+    "Isfahan",
+    "Shiraz",
+    "Tehran"
+  ],
+  "IS": [
+    "Akureyri",
+    "Reykjavík"
+  ],
+  "IT": [
+    "Bologna",
+    "Florence",
+    "Milan",
+    "Naples",
+    "Rome",
+    "Turin",
+    "Venice"
+  ],
+  "JM": [
+    "Kingston",
+    "Montego Bay",
+    "Negril"
+  ],
+  "JO": [
+    "Amman",
+    "Aqaba"
+  ],
+  "JP": [
+    "Fukuoka",
+    "Hiroshima",
+    "Kyoto",
+    "Nagoya",
+    "Okinawa",
+    "Osaka",
+    "Sapporo",
+    "Tokyo"
+  ],
+  "KE": [
+    "Kisumu",
+    "Mombasa",
+    "Nairobi"
+  ],
+  "KG": [
+    "Bishkek",
+    "Osh"
+  ],
+  "KH": [
+    "Phnom Penh",
+    "Siem Reap"
+  ],
+  "KI": [
+    "South Tarawa"
+  ],
+  "KM": [
+    "Moroni"
+  ],
+  "KN": [
+    "Basseterre"
+  ],
+  "KP": [
+    "Pyongyang"
+  ],
+  "KR": [
+    "Busan",
+    "Daegu",
+    "Daejeon",
+    "Gwangju",
+    "Incheon",
+    "Jeju",
+    "Seoul"
+  ],
+  "KW": [
+    "Kuwait City"
+  ],
+  "KZ": [
+    "Almaty",
+    "Astana",
+    "Shymkent"
+  ],
+  "LA": [
+    "Luang Prabang",
+    "Vang Vieng",
+    "Vientiane"
+  ],
+  "LB": [
+    "Beirut",
+    "Tripoli"
+  ],
+  "LC": [
+    "Castries"
+  ],
+  "LI": [
+    "Vaduz"
+  ],
+  "LK": [
+    "Colombo",
+    "Galle",
+    "Kandy"
+  ],
+  "LR": [
+    "Monrovia"
+  ],
+  "LS": [
+    "Maseru"
+  ],
+  "LT": [
+    "Kaunas",
+    "Vilnius"
+  ],
+  "LU": [
+    "Luxembourg City"
+  ],
+  "LV": [
+    "Riga"
+  ],
+  "LY": [
+    "Benghazi",
+    "Tripoli"
+  ],
+  "MA": [
+    "Casablanca",
+    "Fes",
+    "Marrakesh",
+    "Rabat",
+    "Tangier"
+  ],
+  "MC": [
+    "Monaco"
+  ],
+  "MD": [
+    "Chișinău"
+  ],
+  "ME": [
+    "Budva",
+    "Kotor",
+    "Podgorica"
+  ],
+  "MG": [
+    "Antananarivo",
+    "Nosy Be"
+  ],
+  "MH": [
+    "Majuro"
+  ],
+  "MK": [
+    "Ohrid",
+    "Skopje"
+  ],
+  "ML": [
+    "Bamako"
+  ],
+  "MM": [
+    "Mandalay",
+    "Naypyidaw",
+    "Yangon"
+  ],
+  "MN": [
+    "Ulaanbaatar"
+  ],
+  "MO": [
+    "Macau"
+  ],
+  "MR": [
+    "Nouakchott"
+  ],
+  "MT": [
+    "Sliema",
+    "Valletta"
+  ],
+  "MU": [
+    "Port Louis"
+  ],
+  "MV": [
+    "Malé"
+  ],
+  "MW": [
+    "Blantyre",
+    "Lilongwe"
+  ],
+  "MX": [
+    "Cancún",
+    "Guadalajara",
+    "Mexico City",
+    "Monterrey",
+    "Oaxaca",
+    "Playa del Carmen"
+  ],
+  "MY": [
+    "George Town",
+    "Johor Bahru",
+    "Kota Kinabalu",
+    "Kuala Lumpur",
+    "Malacca"
+  ],
+  "MZ": [
+    "Beira",
+    "Maputo"
+  ],
+  "NA": [
+    "Swakopmund",
+    "Windhoek"
+  ],
+  "NE": [
+    "Niamey"
+  ],
+  "NG": [
+    "Abuja",
+    "Lagos",
+    "Port Harcourt"
+  ],
+  "NI": [
+    "Granada",
+    "León",
+    "Managua"
+  ],
+  "NL": [
+    "Amsterdam",
+    "Rotterdam",
+    "The Hague",
+    "Utrecht"
+  ],
+  "NO": [
+    "Bergen",
+    "Oslo",
+    "Stavanger",
+    "Tromsø"
+  ],
+  "NP": [
+    "Kathmandu",
+    "Pokhara"
+  ],
+  "NR": [
+    "Yaren"
+  ],
+  "NZ": [
+    "Auckland",
+    "Christchurch",
+    "Queenstown",
+    "Wellington"
+  ],
+  "OM": [
+    "Muscat",
+    "Salalah"
+  ],
+  "PA": [
+    "Bocas del Toro",
+    "Panama City"
+  ],
+  "PE": [
+    "Arequipa",
+    "Cusco",
+    "Lima"
+  ],
+  "PG": [
+    "Port Moresby"
+  ],
+  "PH": [
+    "Cebu City",
+    "Davao City",
+    "Makati",
+    "Manila",
+    "Quezon City"
+  ],
+  "PK": [
+    "Islamabad",
+    "Karachi",
+    "Lahore"
+  ],
+  "PL": [
+    "Gdańsk",
+    "Kraków",
+    "Warsaw",
+    "Wrocław"
+  ],
+  "PR": [
+    "San Juan"
+  ],
+  "PS": [
+    "Bethlehem",
+    "Gaza City",
+    "Ramallah"
+  ],
+  "PT": [
+    "Faro",
+    "Funchal",
+    "Lisbon",
+    "Porto"
+  ],
+  "PW": [
+    "Koror"
+  ],
+  "PY": [
+    "Asunción",
+    "Ciudad del Este"
+  ],
+  "QA": [
+    "Doha"
+  ],
+  "RO": [
+    "Brașov",
+    "Bucharest",
+    "Cluj-Napoca"
+  ],
+  "RS": [
+    "Belgrade",
+    "Novi Sad"
+  ],
+  "RU": [
+    "Kazan",
+    "Moscow",
+    "Saint Petersburg",
+    "Sochi",
+    "Vladivostok"
+  ],
+  "RW": [
+    "Kigali"
+  ],
+  "SA": [
+    "Jeddah",
+    "Riyadh"
+  ],
+  "SB": [
+    "Honiara"
+  ],
+  "SC": [
+    "Victoria"
+  ],
+  "SD": [
+    "Khartoum",
+    "Port Sudan"
+  ],
+  "SE": [
+    "Gothenburg",
+    "Malmö",
+    "Stockholm"
+  ],
+  "SG": [
+    "Singapore"
+  ],
+  "SI": [
+    "Bled",
+    "Ljubljana",
+    "Maribor"
+  ],
+  "SK": [
+    "Bratislava",
+    "Košice"
+  ],
+  "SL": [
+    "Freetown"
+  ],
+  "SM": [
+    "San Marino"
+  ],
+  "SN": [
+    "Dakar",
+    "Saint-Louis"
+  ],
+  "SO": [
+    "Hargeisa",
+    "Mogadishu"
+  ],
+  "SR": [
+    "Paramaribo"
+  ],
+  "SS": [
+    "Juba"
+  ],
+  "ST": [
+    "São Tomé"
+  ],
+  "SV": [
+    "San Salvador",
+    "Santa Ana"
+  ],
+  "SY": [
+    "Aleppo",
+    "Damascus"
+  ],
+  "SZ": [
+    "Manzini",
+    "Mbabane"
+  ],
+  "TD": [
+    "N'Djamena"
+  ],
+  "TG": [
+    "Lomé"
+  ],
+  "TH": [
+    "Bangkok",
+    "Chiang Mai",
+    "Krabi",
+    "Pattaya",
+    "Phuket"
+  ],
+  "TJ": [
+    "Dushanbe"
+  ],
+  "TL": [
+    "Dili"
+  ],
+  "TM": [
+    "Ashgabat"
+  ],
+  "TN": [
+    "Sousse",
+    "Tunis"
+  ],
+  "TO": [
+    "Nuku'alofa"
+  ],
+  "TR": [
+    "Ankara",
+    "Antalya",
+    "Istanbul",
+    "Izmir"
+  ],
+  "TT": [
+    "Port of Spain",
+    "San Fernando"
+  ],
+  "TV": [
+    "Funafuti"
+  ],
+  "TW": [
+    "Kaohsiung",
+    "Taichung",
+    "Tainan",
+    "Taipei"
+  ],
+  "TZ": [
+    "Arusha",
+    "Dar es Salaam",
+    "Dodoma",
+    "Zanzibar City"
+  ],
+  "UA": [
+    "Kharkiv",
+    "Kyiv",
+    "Lviv",
+    "Odesa"
+  ],
+  "UG": [
+    "Entebbe",
+    "Kampala"
+  ],
+  "US": [
+    "Albany",
+    "Albuquerque",
+    "Anchorage",
+    "Ann Arbor",
+    "Annapolis",
+    "Asheville",
+    "Aspen",
+    "Atlanta",
+    "Atlantic City",
+    "Augusta",
+    "Austin",
+    "Baltimore",
+    "Bangor",
+    "Bar Harbor",
+    "Baton Rouge",
+    "Bend",
+    "Bentonville",
+    "Billings",
+    "Biloxi",
+    "Birmingham",
+    "Bismarck",
+    "Boise",
+    "Boston",
+    "Boulder",
+    "Bowling Green",
+    "Bozeman",
+    "Branson",
+    "Buffalo",
+    "Burlington",
+    "Cambridge",
+    "Casper",
+    "Cedar Rapids",
+    "Charleston",
+    "Charlotte",
+    "Charlottesville",
+    "Cheyenne",
+    "Chicago",
+    "Cincinnati",
+    "Cleveland",
+    "Coeur d'Alene",
+    "Colorado Springs",
+    "Columbia",
+    "Columbus",
+    "Concord",
+    "Dallas",
+    "Denver",
+    "Des Moines",
+    "Detroit",
+    "Dover",
+    "Duluth",
+    "Eugene",
+    "Fairbanks",
+    "Fargo",
+    "Fayetteville",
+    "Fort Wayne",
+    "Grand Rapids",
+    "Green Bay",
+    "Harrisburg",
+    "Hartford",
+    "Henderson",
+    "Hilo",
+    "Honolulu",
+    "Houston",
+    "Huntington",
+    "Huntsville",
+    "Idaho Falls",
+    "Indianapolis",
+    "Iowa City",
+    "Jackson",
+    "Jackson Hole",
+    "Jacksonville",
+    "Jersey City",
+    "Juneau",
+    "Kahului",
+    "Kailua-Kona",
+    "Kansas City",
+    "Key West",
+    "Knoxville",
+    "Lafayette",
+    "Las Vegas",
+    "Lawrence",
+    "Lewiston",
+    "Lexington",
+    "Lihue",
+    "Lincoln",
+    "Little Rock",
+    "Los Angeles",
+    "Louisville",
+    "Madison",
+    "Manchester",
+    "Memphis",
+    "Miami",
+    "Milwaukee",
+    "Minneapolis",
+    "Missoula",
+    "Moab",
+    "Mobile",
+    "Montpelier",
+    "Morgantown",
+    "Myrtle Beach",
+    "Naperville",
+    "Nashville",
+    "New Haven",
+    "New Orleans",
+    "New York",
+    "Newark",
+    "Newport",
+    "Ocean City",
+    "Oklahoma City",
+    "Omaha",
+    "Orlando",
+    "Overland Park",
+    "Oxford",
+    "Park City",
+    "Philadelphia",
+    "Phoenix",
+    "Pittsburgh",
+    "Portland",
+    "Portsmouth",
+    "Providence",
+    "Raleigh",
+    "Rapid City",
+    "Rehoboth Beach",
+    "Reno",
+    "Richmond",
+    "Rochester",
+    "Sacramento",
+    "Saint Paul",
+    "Salem",
+    "Salt Lake City",
+    "San Antonio",
+    "San Diego",
+    "San Francisco",
+    "San Jose",
+    "Santa Barbara",
+    "Santa Fe",
+    "Savannah",
+    "Seattle",
+    "Sedona",
+    "Shreveport",
+    "Sioux Falls",
+    "South Bend",
+    "Spokane",
+    "Springfield",
+    "St. Louis",
+    "Stamford",
+    "Stowe",
+    "Tacoma",
+    "Tampa",
+    "Taos",
+    "Tucson",
+    "Tulsa",
+    "Virginia Beach",
+    "Washington, D.C.",
+    "Wichita",
+    "Wilmington",
+    "Worcester"
+  ],
+  "UY": [
+    "Montevideo",
+    "Punta del Este"
+  ],
+  "UZ": [
+    "Bukhara",
+    "Samarkand",
+    "Tashkent"
+  ],
+  "VA": [
+    "Vatican City"
+  ],
+  "VC": [
+    "Kingstown"
+  ],
+  "VE": [
+    "Caracas",
+    "Maracaibo",
+    "Mérida"
+  ],
+  "VN": [
+    "Da Nang",
+    "Hanoi",
+    "Ho Chi Minh City",
+    "Hoi An"
+  ],
+  "VU": [
+    "Port Vila"
+  ],
+  "WS": [
+    "Apia"
+  ],
+  "YE": [
+    "Aden",
+    "Sana'a"
+  ],
+  "ZA": [
+    "Cape Town",
+    "Durban",
+    "Johannesburg",
+    "Pretoria"
+  ],
+  "ZM": [
+    "Livingstone",
+    "Lusaka"
+  ],
+  "ZW": [
+    "Bulawayo",
+    "Harare",
+    "Victoria Falls"
+  ]
+}

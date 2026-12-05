@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from deploy_tags import get_helm_values_tag, deploy, plan, replace_tag
+from deploy_tags import deploy, deployed_images, get_helm_values_tag, plan, replace_tag
 
 VALUES = """apps:
   onlineconversation:
@@ -17,6 +17,16 @@ flink:
     conversation-cdc-job:
       image: flink/conversationcdcjob:2222222
 """
+
+
+class DeployedImagesTest(unittest.TestCase):
+    def test_a_service_without_values_is_built_and_not_deployed(self):
+        services = [
+            {"image": "holidayfriend/server"},
+            {"image": "holidayfriend/centroids", "deploy": False},
+            {"image": "holidayfriend/vector", "deploy": True},
+        ]
+        self.assertEqual(deployed_images(services), ["holidayfriend/server", "holidayfriend/vector"])
 
 
 class TagTest(unittest.TestCase):
