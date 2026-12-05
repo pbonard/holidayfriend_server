@@ -112,7 +112,8 @@ jobs:
           # fetch full git history to compare this push's commit with the ones in values.yaml
           fetch-depth: 0
 
-      - name: write the tags into helm values
+      # into values.yaml, or the service's file of services.json
+      - name: write the tags
         env:
           HELM_VALUES_PATH: k8s/helm/values.yaml
           SERVICES: ${{ needs.changes.outputs.services }}

@@ -1,0 +1,28 @@
+# airflow/: the dags' config map in airflow, the centroids script's in holidayfriend and the scheduler's role there.
+# its objects name their namespaces, destination's is for any that doesn't. a push to main syncs them, airflow sees a
+# dag's change in a minute or two. the script's image is built by .github/workflows on the same push, a run between the
+# two has the new script and the old packages
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: holidayfriend-airflow
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/pbonard/holidayfriend_server.git
+    targetRevision: main
+    path: airflow
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: holidayfriend
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

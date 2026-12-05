@@ -1,0 +1,6 @@
+# the kmeans image's (Dockerfile), pinned so a build is the build before. the tests run with them too
+numpy==2.5.5
+scikit-learn==1.9.1
+pymilvus==3.0.4
+valkey==6.2.0
+pymysql==1.2.4

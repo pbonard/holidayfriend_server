@@ -28,14 +28,14 @@
     ]
   },
   {
-    "name": "centroids",
+    "name": "kmeans",
     "language": "python",
-    "image": "holidayfriend/centroids",
-    "dockerfile": "./airflow/centroids/Dockerfile",
-    "context": "./airflow/centroids",
+    "image": "holidayfriend/kmeans",
+    "dockerfile": "./airflow/kmeans/Dockerfile",
+    "context": "./airflow/kmeans",
     "paths": [
-      "airflow/centroids/"
+      "airflow/kmeans/"
     ],
-    "deploy": false
+    "file": "airflow/dags/holidayfriend_kmeans.py"
   }
 ]

@@ -1,7 +1,6 @@
-"""holidayfriend's post centroids, once a day: pods in the holidayfriend namespace run centroids/centroids.py, with the
-holidayfriend config map, the mysql secret, and the valkey-user and valkey-cert the reflector copies there. The
-script, its cities.json and this dag are config maps (airflow/kustomization.yaml), airflow's scheduler starts the pods
-with the role of airflow/rbac.yaml.
+"""holidayfriend's post centroids, once a day: pods in the holidayfriend namespace run airflow/kmeans/'s image, with
+the holidayfriend config map, the mysql secret, and the valkey-user and valkey-cert the reflector copies there. This dag
+is a config map (airflow/kustomization.yaml), airflow's scheduler starts the pods with the role of airflow/rbac.yaml.
 
     list ──► country [AU] ─► country [CN] ─► … ──► global
 
@@ -18,20 +17,21 @@ from airflow.sdk import dag
 from kubernetes.client import models as k8s
 
 NAMESPACE = "holidayfriend"
-SCRIPTS = "/scripts"
 VALKEY_CERT = "/cert/valkey"
 
-# what every pod has. its image is airflow/centroids/Dockerfile's, python with requirements.txt's packages, built and
-# pushed by .github/workflows/services.yml. latest, pulled each time: a change of the packages is a push and nothing
-# here. the script is the config map's, its arguments are the pod's
+# airflow/kmeans/Dockerfile's: kmeans.py, its cities.json and requirements.txt's packages. a push that changes
+# airflow/kmeans/ builds it, .github/scripts/deploy_tags.py then writes its commit's tag here and argo cd syncs this
+# dag. a node pulls a tag once
+IMAGE = "holidayfriend/kmeans:latest"
+
+# what every pod has. its arguments are kmeans.py's
 POD = dict(
     namespace=NAMESPACE,
     in_cluster=True,
-    image="ghcr.io/pbonard/holidayfriend/centroids:latest",
-    image_pull_policy="Always",
+    image=f"ghcr.io/pbonard/{IMAGE}",
+    image_pull_policy="IfNotPresent",
     # the holidayfriend namespace's, as its services'
     image_pull_secrets=[k8s.V1LocalObjectReference(name="ghcr")],
-    cmds=["python", "-u", f"{SCRIPTS}/centroids.py"],
     # MILVUS_URL, MYSQL_* and VALKEY_*, and the mysql secret's MYSQL_USERNAME and MYSQL_PASSWORD
     env_from=[
         k8s.V1EnvFromSource(config_map_ref=k8s.V1ConfigMapEnvSource(name="config-map")),
@@ -43,10 +43,9 @@ POD = dict(
             value_from=k8s.V1EnvVarSource(secret_key_ref=k8s.V1SecretKeySelector(name="valkey-user", key="lule")),
         ),
         # the run's time, so each of its pods has the same window: a retry or a later country too
-        k8s.V1EnvVar(name="CENTROIDS_NOW_MS", value="{{ (dag_run.run_after.timestamp() * 1000) | int }}"),
+        k8s.V1EnvVar(name="KMEANS_NOW_MS", value="{{ (dag_run.run_after.timestamp() * 1000) | int }}"),
     ],
     volumes=[
-        k8s.V1Volume(name="scripts", config_map=k8s.V1ConfigMapVolumeSource(name="holidayfriend-centroids")),
         # the ca only, VALKEY_CA_CERT_PATH. the secret's key stays out of the pod
         k8s.V1Volume(
             name="valkey-cert",
@@ -56,7 +55,6 @@ POD = dict(
         ),
     ],
     volume_mounts=[
-        k8s.V1VolumeMount(name="scripts", mount_path=SCRIPTS, read_only=True),
         k8s.V1VolumeMount(name="valkey-cert", mount_path=VALKEY_CERT, read_only=True),
     ],
     # a page of 1000 posts' vectors at a time, about 4 MB: scikit-learn's own is most of it
@@ -77,7 +75,7 @@ def country_arguments(country: str) -> list:
 
 
 @dag(
-    dag_id="holidayfriend_centroids",
+    dag_id="holidayfriend_kmeans",
     # 03:00 UTC, a quiet hour. a missed day isn't made up: the next run clusters the same posts and more
     schedule="0 3 * * *",
     start_date=pendulum.datetime(2026, 12, 1, tz="UTC"),
@@ -86,14 +84,14 @@ def country_arguments(country: str) -> list:
     default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
     tags=["holidayfriend"],
 )
-def holidayfriend_centroids():
-    # its return value is the json list centroids.py leaves in the pod's xcom file
+def holidayfriend_kmeans():
+    # its return value is the json list kmeans.py leaves in the pod's xcom file
     countries = KubernetesPodOperator(
-        task_id="list", name="holidayfriend-centroids-list", arguments=["list"], do_xcom_push=True, **POD
+        task_id="list", name="holidayfriend-kmeans-list", arguments=["list"], do_xcom_push=True, **POD
     )
     by_country = KubernetesPodOperator.partial(
         task_id="country",
-        name="holidayfriend-centroids-country",
+        name="holidayfriend-kmeans-country",
         # one at a time
         max_active_tis_per_dag=1,
         # the country, in the ui
@@ -102,7 +100,7 @@ def holidayfriend_centroids():
     ).expand(arguments=countries.output.map(country_arguments))
     everywhere = KubernetesPodOperator(
         task_id="global",
-        name="holidayfriend-centroids-global",
+        name="holidayfriend-kmeans-global",
         arguments=["global"],
         # after the countries however they went, and without any: one pod at a time
         trigger_rule="all_done",
@@ -111,4 +109,4 @@ def holidayfriend_centroids():
     by_country >> everywhere
 
 
-holidayfriend_centroids()
+holidayfriend_kmeans()

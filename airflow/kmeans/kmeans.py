@@ -1,11 +1,11 @@
-"""The posts' centroids: once a day (the holidayfriend_centroids dag) the recent posts' vectors are clustered with k-means
+"""The posts' centroids: once a day (the holidayfriend_kmeans dag) the recent posts' vectors are clustered with k-means
 into 32 tastes per place, and each place's are kept in valkey for the server to read.
 
 A key's value is 32 unit vectors of 1024 float32, little endian, one after the other: 128 KiB. a reader tries the most
 specific key first:
-  holidayfriend:centroids:{country}:{city}  a city with MIN_POSTS recent posts or more
-  holidayfriend:centroids:{country}         a country with MIN_POSTS recent posts or more, all its cities'
-  holidayfriend:centroids:global            every recent post, for a country with too few
+  holidayfriend:kmeans:{country}:{city}  a city with MIN_POSTS recent posts or more
+  holidayfriend:kmeans:{country}         a country with MIN_POSTS recent posts or more, all its cities'
+  holidayfriend:kmeans:global            every recent post, for a country with too few
 A post in two cities counts in both. a place's keys expire after SCOPED_TTL_SECONDS: a place that falls under
 MIN_POSTS stops being clustered, and its key goes after it. global never expires.
 
@@ -18,14 +18,14 @@ are cities.json's, the web app's list that gen_cities.mjs writes.
 Each key starts from its previous centroids when it has them, so a taste keeps its index from one day to the next as
 long as the posts don't move much.
 
-  centroids.py list            the countries with MIN_POSTS posts or more, as json, for the dag's country tasks
-  centroids.py country KR      KR's key and its cities' with MIN_POSTS posts or more
-  centroids.py global          the global key
+  kmeans.py list            the countries with MIN_POSTS posts or more, as json, for the dag's country tasks
+  kmeans.py country KR      KR's key and its cities' with MIN_POSTS posts or more
+  kmeans.py global          the global key
 
 env: MILVUS_URL, MYSQL_* and VALKEY_* of the holidayfriend config map, the mysql secret's MYSQL_USERNAME and
-MYSQL_PASSWORD, VALKEY_PASSWORD. CENTROIDS_RECENT_DAYS (180) is the window and CENTROIDS_NOW_MS its end, now without
-it: the dag gives each of a run's pods the same. CENTROIDS_MAX_POSTS (MAX_POSTS) is the posts a key is clustered on at
-most. CENTROIDS_DRY_RUN=1 clusters without valkey: nothing is read from it or written.
+MYSQL_PASSWORD, VALKEY_PASSWORD. KMEANS_RECENT_DAYS (180) is the window and KMEANS_NOW_MS its end, now without
+it: the dag gives each of a run's pods the same. KMEANS_MAX_POSTS (MAX_POSTS) is the posts a key is clustered on at
+most. KMEANS_DRY_RUN=1 clusters without valkey: nothing is read from it or written.
 """
 
 import itertools
@@ -45,7 +45,7 @@ MIN_POSTS = 64
 # a key's newest posts that are clustered: about 600 a centroid, its mean barely moves with more, they'd only be more to
 # read. more clusters want more
 MAX_POSTS = 20_000
-KEY_PREFIX = "holidayfriend:centroids"
+KEY_PREFIX = "holidayfriend:kmeans"
 GLOBAL_KEY = f"{KEY_PREFIX}:global"
 # a week: a few failed runs still leave the places' centroids there
 SCOPED_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -57,7 +57,7 @@ PLACES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cities.j
 # where a kubernetes pod operator's pod leaves what its task returns
 XCOM_PATH = "/airflow/xcom/return.json"
 
-log = logging.getLogger("centroids")
+log = logging.getLogger("kmeans")
 
 
 def v7_cutoff(now_ms: int, days: int) -> str:
@@ -247,13 +247,13 @@ def valkey_client():
 def main(args: list):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args not in (["list"], ["global"]) and not (len(args) == 2 and args[0] == "country"):
-        raise SystemExit("usage: centroids.py list | country <code> | global")
-    recent_days = int(os.environ.get("CENTROIDS_RECENT_DAYS", "180"))
-    max_posts = int(os.environ.get("CENTROIDS_MAX_POSTS", str(MAX_POSTS)))
+        raise SystemExit("usage: kmeans.py list | country <code> | global")
+    recent_days = int(os.environ.get("KMEANS_RECENT_DAYS", "180"))
+    max_posts = int(os.environ.get("KMEANS_MAX_POSTS", str(MAX_POSTS)))
     if max_posts < MIN_POSTS:
-        raise SystemExit(f"CENTROIDS_MAX_POSTS under {MIN_POSTS} leaves no key enough posts")
-    dry_run = os.environ.get("CENTROIDS_DRY_RUN") == "1"
-    now_ms = int(os.environ.get("CENTROIDS_NOW_MS") or time.time() * 1000)
+        raise SystemExit(f"KMEANS_MAX_POSTS under {MIN_POSTS} leaves no key enough posts")
+    dry_run = os.environ.get("KMEANS_DRY_RUN") == "1"
+    now_ms = int(os.environ.get("KMEANS_NOW_MS") or time.time() * 1000)
     cutoff = v7_cutoff(now_ms, recent_days)
     db = mysql_client()
     milvus = store = None
