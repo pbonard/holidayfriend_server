@@ -40,6 +40,8 @@ type Place struct {
 type ScoredId struct {
 	Id    uuid.UUID
 	Score float32
+	// 'local' or 'traveler', the post's. SearchPlace's only, "" of SearchRelated's
+	Role string
 }
 
 // IndexedPost is a post as it's indexed: its vector, and what a search filters by
@@ -85,7 +87,8 @@ type MilvusClient interface {
 	// SearchRelated is the ids of the posts most like the vector, the nearest first, without the post of excludedId:
 	// the one seen, the nearest of all
 	SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error)
-	// SearchPlace is the posts of the place most like the vector, the nearest first, by locals and travelers both
+	// SearchPlace is the posts of the place most like the vector, the nearest first, by locals and travelers both,
+	// each with its role
 	SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error)
 	Close(ctx context.Context) error
 }
@@ -185,7 +188,7 @@ func (c *milvusClient) SearchRelated(ctx context.Context, relatedTo Related, exc
 }
 
 func (c *milvusClient) SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error) {
-	return c.search(ctx, searchOption(vector, placeFilter(place), limit))
+	return c.search(ctx, searchOption(vector, placeFilter(place), limit, "role"))
 }
 
 func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOption) ([]ScoredId, error) {
@@ -201,6 +204,8 @@ func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOpt
 		if result.Err != nil {
 			return nil, fmt.Errorf("milvus: fail to search posts: %w", result.Err)
 		}
+		// nil when the search didn't ask for it
+		roles := result.GetColumn("role")
 		for i := range result.ResultCount {
 			id, err := result.IDs.GetAsString(i)
 			if err != nil {
@@ -211,7 +216,13 @@ func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOpt
 				return nil, fmt.Errorf("milvus has a post of id %s: %w", id, err)
 			}
 			// COSINE's, the larger the nearer
-			found = append(found, ScoredId{Id: parsed, Score: result.Scores[i]})
+			scored := ScoredId{Id: parsed, Score: result.Scores[i]}
+			if roles != nil {
+				if scored.Role, err = roles.GetAsString(i); err != nil {
+					return nil, fmt.Errorf("milvus: fail to read a post's role: %w", err)
+				}
+			}
+			found = append(found, scored)
 		}
 	}
 	return found, nil
@@ -233,11 +244,12 @@ func upsertOption(post IndexedPost) milvusclient.UpsertOption {
 		WithFloatVectorColumn("vector", Dimension, [][]float32{post.Vector})
 }
 
-// searchOption of filter "" is of every post
-func searchOption(vector []float32, filter string, limit int) milvusclient.SearchOption {
+// searchOption of filter "" is of every post. outputFields are read back with each post, besides its id and score
+func searchOption(vector []float32, filter string, limit int, outputFields ...string) milvusclient.SearchOption {
 	option := milvusclient.NewSearchOption(postCollection, limit, []entity.Vector{entity.FloatVector(vector)}).
 		WithANNSField("vector").
-		WithConsistencyLevel(entity.ClBounded)
+		WithConsistencyLevel(entity.ClBounded).
+		WithOutputFields(outputFields...)
 	if filter != "" {
 		option = option.WithFilter(filter)
 	}

@@ -41,7 +41,7 @@ func TestCentroidsOfAnotherSizeAreNone(t *testing.T) {
 }
 
 func TestScoredIdsReadBackFromTheirBytes(t *testing.T) {
-	posts := []ScoredId{{Id: uuid.UUID{15: 1}, Score: 0.75}, {Id: uuid.UUID{0: 9}, Score: -0.25}}
+	posts := []ScoredId{{Id: uuid.UUID{15: 1}, Score: 0.75, Role: "local"}, {Id: uuid.UUID{0: 9}, Score: -0.25, Role: "traveler"}}
 	raw := encodeScoredIds(posts)
 	assert.Len(t, raw, 2*scoredIdSize)
 	decoded, ok := decodeScoredIds(raw)
@@ -54,5 +54,12 @@ func TestNoScoredIdsAreKeptAsNone(t *testing.T) {
 	assert.True(t, ok)
 	assert.Empty(t, decoded)
 	_, ok = decodeScoredIds(make([]byte, scoredIdSize+1))
+	assert.False(t, ok)
+}
+
+func TestAScoredIdOfAnUnknownRoleByteIsNotRead(t *testing.T) {
+	raw := encodeScoredIds([]ScoredId{{Id: uuid.UUID{15: 1}, Role: "local"}})
+	raw[scoredIdSize-1] = 7
+	_, ok := decodeScoredIds(raw)
 	assert.False(t, ok)
 }
