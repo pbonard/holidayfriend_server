@@ -209,7 +209,7 @@ pub struct InviteListItem {
 pub struct ListInvitesQuery {
     /// the id of the last invite of the page before, the older ones come next. the first page leaves it out.
     /// an id and not a page number, so invites arriving or answered while scrolling don't shift the pages
-    before: Option<Uuid>,
+    cursor: Option<Uuid>,
 }
 
 /// `GET /invite/list`: the pending invites sent to the person asking, newest first, a page at a time.
@@ -224,7 +224,7 @@ pub async fn list(
         (StatusCode::INTERNAL_SERVER_ERROR, "Failed to load invites")
     };
     let mut conn = pool.get_conn().await.map_err(failed)?;
-    let invites = invite::select_pending_received(&mut conn, user_id, query.before, LIST_PAGE_SIZE)
+    let invites = invite::select_pending_received(&mut conn, user_id, query.cursor, LIST_PAGE_SIZE)
         .await
         .map_err(failed)?;
     if invites.is_empty() {

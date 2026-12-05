@@ -95,11 +95,11 @@ pub struct ReceivedInvite {
 /// id, from_user_id, message
 type InviteRow = (Vec<u8>, Vec<u8>, String);
 
-/// The pending invites sent to the person, newest first, `limit` of them older than `before`
+/// The pending invites sent to the person, newest first, `limit` of them older than `cursor`
 pub async fn select_pending_received(
     conn: &mut Conn,
     user_id: Uuid,
-    before: Option<Uuid>,
+    cursor: Option<Uuid>,
     limit: usize,
 ) -> mysql_async::Result<Vec<ReceivedInvite>> {
     let rows: Vec<InviteRow> = conn
@@ -112,13 +112,13 @@ pub async fn select_pending_received(
         message
     FROM invite
     WHERE to_user_id = :user_id AND status = 'pending'
-        AND (:before IS NULL OR id < :before)
+        AND (:cursor IS NULL OR id < :cursor)
     ORDER BY id DESC
     LIMIT {limit}"
             ),
             params! {
                 "user_id" => user_id.as_bytes().to_vec(),
-                "before" => before.map(|before| before.as_bytes().to_vec()),
+                "cursor" => cursor.map(|cursor| cursor.as_bytes().to_vec()),
             },
         )
         .await?;

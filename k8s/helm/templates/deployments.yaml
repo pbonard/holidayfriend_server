@@ -39,25 +39,52 @@ spec:
             - secretRef:
                 name: mysql
             {{- end }}
-          {{- if $app.kafka }}
-          # KAFKA_USER_CERT_PATH, KAFKA_USER_KEY_PATH and KAFKA_CA_CERT_PATH of the config map
+          {{- if $app.valkey }}
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: valkey-user
+                  key: lule
+          {{- end }}
+          {{- if or $app.kafka $app.valkey }}
           volumeMounts:
+            {{- if $app.kafka }}
+            # KAFKA_USER_CERT_PATH, KAFKA_USER_KEY_PATH and KAFKA_CA_CERT_PATH of the config map
             - name: kafka-user
               mountPath: "/cert/kafka/user"
               readOnly: true
             - name: kafka-ca
               mountPath: "/cert/kafka/cluster"
               readOnly: true
+            {{- end }}
+            {{- if $app.valkey }}
+            # VALKEY_CA_CERT_PATH of the config map
+            - name: valkey-cert
+              mountPath: "/cert/valkey"
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if $app.kafka }}
-      # the reflector copies both here from kafka-system (my-infra k8s/bootstrap/kafka-user.yaml)
+      {{- if or $app.kafka $app.valkey }}
       volumes:
+        {{- if $app.kafka }}
+        # the reflector copies both here from kafka-system (my-infra k8s/bootstrap/kafka-user.yaml)
         - name: kafka-user
           secret:
             secretName: kafka-user
         - name: kafka-ca
           secret:
             secretName: kafka-cluster-cluster-ca-cert
+        {{- end }}
+        {{- if $app.valkey }}
+        # the ca only, as airflow/dags/holidayfriend_kmeans.py's: the secret's key stays out of the pod
+        - name: valkey-cert
+          secret:
+            secretName: valkey-cert
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1

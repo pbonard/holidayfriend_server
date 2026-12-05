@@ -16,7 +16,7 @@ var errNotIndexedYet = errors.New("the post isn't indexed yet")
 // event applied. a profile's vector is holidayfriend-server's own, its slot 0, it reads it itself
 func (s *service) UpdateTaste(ctx context.Context, userId uuid.UUID, event dto.UserTasteEvent) error {
 	if event.IdType == dto.IdTypeProfile {
-		return s.profileClient.ApplyProfileTaste(ctx, userId, event.EventId, event.Id, event.Weight)
+		return s.grpcClient.ApplyProfileTaste(ctx, userId, event.EventId, event.Id, event.Weight)
 	}
 	postId := event.Id
 	postVector, err := s.milvusClient.FindVector(ctx, postId)
@@ -24,7 +24,7 @@ func (s *service) UpdateTaste(ctx context.Context, userId uuid.UUID, event dto.U
 		return err
 	}
 	if postVector == nil {
-		post, err := s.postClient.GetPost(ctx, postId)
+		post, err := s.grpcClient.GetPost(ctx, postId)
 		if err != nil {
 			return err
 		}
@@ -34,5 +34,5 @@ func (s *service) UpdateTaste(ctx context.Context, userId uuid.UUID, event dto.U
 		}
 		return errNotIndexedYet
 	}
-	return s.profileClient.ApplyTaste(ctx, userId, event.EventId, postVector, event.Weight)
+	return s.grpcClient.ApplyTaste(ctx, userId, event.EventId, postVector, event.Weight)
 }

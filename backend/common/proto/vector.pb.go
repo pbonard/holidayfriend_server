@@ -146,6 +146,177 @@ func (x *RelatedPostsResponse) GetIds() [][]byte {
 	return nil
 }
 
+// the posts of the place most like a person's tastes: the place's k-means centroids nearest the tastes, then the posts
+// nearest each of those
+type RecommendedPostsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// the person's favorite tastes, each of the embedding model's numbers, of length 1
+	Tastes []*Taste `protobuf:"bytes,1,rep,name=tastes,proto3" json:"tastes,omitempty"`
+	// ISO 3166-1 alpha-2
+	Country string `protobuf:"bytes,2,opt,name=country,proto3" json:"country,omitempty"`
+	City    string `protobuf:"bytes,3,opt,name=city,proto3" json:"city,omitempty"`
+	Limit   uint32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	// the 16 bytes of the last post's uuid of the page before, the posts after it in the list come next. empty for the
+	// first page. one no longer in the list, as its centroids' posts were searched again since, starts it over
+	Cursor        []byte `protobuf:"bytes,5,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecommendedPostsRequest) Reset() {
+	*x = RecommendedPostsRequest{}
+	mi := &file_proto_vector_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecommendedPostsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecommendedPostsRequest) ProtoMessage() {}
+
+func (x *RecommendedPostsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_vector_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecommendedPostsRequest.ProtoReflect.Descriptor instead.
+func (*RecommendedPostsRequest) Descriptor() ([]byte, []int) {
+	return file_proto_vector_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RecommendedPostsRequest) GetTastes() []*Taste {
+	if x != nil {
+		return x.Tastes
+	}
+	return nil
+}
+
+func (x *RecommendedPostsRequest) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *RecommendedPostsRequest) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *RecommendedPostsRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *RecommendedPostsRequest) GetCursor() []byte {
+	if x != nil {
+		return x.Cursor
+	}
+	return nil
+}
+
+type Taste struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Vector        []float32              `protobuf:"fixed32,1,rep,packed,name=vector,proto3" json:"vector,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Taste) Reset() {
+	*x = Taste{}
+	mi := &file_proto_vector_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Taste) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Taste) ProtoMessage() {}
+
+func (x *Taste) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_vector_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Taste.ProtoReflect.Descriptor instead.
+func (*Taste) Descriptor() ([]byte, []int) {
+	return file_proto_vector_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Taste) GetVector() []float32 {
+	if x != nil {
+		return x.Vector
+	}
+	return nil
+}
+
+type RecommendedPostsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// the 16 bytes of each post's uuid, the most alike first. none when no place, not even global, has centroids yet
+	Ids           [][]byte `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecommendedPostsResponse) Reset() {
+	*x = RecommendedPostsResponse{}
+	mi := &file_proto_vector_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecommendedPostsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecommendedPostsResponse) ProtoMessage() {}
+
+func (x *RecommendedPostsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_vector_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecommendedPostsResponse.ProtoReflect.Descriptor instead.
+func (*RecommendedPostsResponse) Descriptor() ([]byte, []int) {
+	return file_proto_vector_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RecommendedPostsResponse) GetIds() [][]byte {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
 var File_proto_vector_proto protoreflect.FileDescriptor
 
 const file_proto_vector_proto_rawDesc = "" +
@@ -158,9 +329,20 @@ const file_proto_vector_proto_rawDesc = "" +
 	"\x04city\x18\x04 \x01(\tR\x04city\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\rR\x05limit\"(\n" +
 	"\x14RelatedPostsResponse\x12\x10\n" +
-	"\x03ids\x18\x01 \x03(\fR\x03ids2h\n" +
+	"\x03ids\x18\x01 \x03(\fR\x03ids\"\xa3\x01\n" +
+	"\x17RecommendedPostsRequest\x12,\n" +
+	"\x06tastes\x18\x01 \x03(\v2\x14.vectorservice.TasteR\x06tastes\x12\x18\n" +
+	"\acountry\x18\x02 \x01(\tR\acountry\x12\x12\n" +
+	"\x04city\x18\x03 \x01(\tR\x04city\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\rR\x05limit\x12\x16\n" +
+	"\x06cursor\x18\x05 \x01(\fR\x06cursor\"\x1f\n" +
+	"\x05Taste\x12\x16\n" +
+	"\x06vector\x18\x01 \x03(\x02R\x06vector\",\n" +
+	"\x18RecommendedPostsResponse\x12\x10\n" +
+	"\x03ids\x18\x01 \x03(\fR\x03ids2\xcd\x01\n" +
 	"\rVectorService\x12W\n" +
-	"\fRelatedPosts\x12\".vectorservice.RelatedPostsRequest\x1a#.vectorservice.RelatedPostsResponseB\x16Z\x14backend/common/protob\x06proto3"
+	"\fRelatedPosts\x12\".vectorservice.RelatedPostsRequest\x1a#.vectorservice.RelatedPostsResponse\x12c\n" +
+	"\x10RecommendedPosts\x12&.vectorservice.RecommendedPostsRequest\x1a'.vectorservice.RecommendedPostsResponseB\x16Z\x14backend/common/protob\x06proto3"
 
 var (
 	file_proto_vector_proto_rawDescOnce sync.Once
@@ -174,19 +356,25 @@ func file_proto_vector_proto_rawDescGZIP() []byte {
 	return file_proto_vector_proto_rawDescData
 }
 
-var file_proto_vector_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_proto_vector_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_proto_vector_proto_goTypes = []any{
-	(*RelatedPostsRequest)(nil),  // 0: vectorservice.RelatedPostsRequest
-	(*RelatedPostsResponse)(nil), // 1: vectorservice.RelatedPostsResponse
+	(*RelatedPostsRequest)(nil),      // 0: vectorservice.RelatedPostsRequest
+	(*RelatedPostsResponse)(nil),     // 1: vectorservice.RelatedPostsResponse
+	(*RecommendedPostsRequest)(nil),  // 2: vectorservice.RecommendedPostsRequest
+	(*Taste)(nil),                    // 3: vectorservice.Taste
+	(*RecommendedPostsResponse)(nil), // 4: vectorservice.RecommendedPostsResponse
 }
 var file_proto_vector_proto_depIdxs = []int32{
-	0, // 0: vectorservice.VectorService.RelatedPosts:input_type -> vectorservice.RelatedPostsRequest
-	1, // 1: vectorservice.VectorService.RelatedPosts:output_type -> vectorservice.RelatedPostsResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: vectorservice.RecommendedPostsRequest.tastes:type_name -> vectorservice.Taste
+	0, // 1: vectorservice.VectorService.RelatedPosts:input_type -> vectorservice.RelatedPostsRequest
+	2, // 2: vectorservice.VectorService.RecommendedPosts:input_type -> vectorservice.RecommendedPostsRequest
+	1, // 3: vectorservice.VectorService.RelatedPosts:output_type -> vectorservice.RelatedPostsResponse
+	4, // 4: vectorservice.VectorService.RecommendedPosts:output_type -> vectorservice.RecommendedPostsResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_proto_vector_proto_init() }
@@ -200,7 +388,7 @@ func file_proto_vector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_vector_proto_rawDesc), len(file_proto_vector_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

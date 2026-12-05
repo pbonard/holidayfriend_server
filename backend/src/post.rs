@@ -16,8 +16,10 @@ use crate::{
         outbox,
         post::{self, NewPost, PostRole, PostWithPlaces},
         profile::{self, BriefProfile, ProfileBasedIn},
+        user_taste,
         verdict::{self, Kind, NewVerdict},
     },
+    grpc_client::{GrpcClient, Related},
     id::{IdStruct, UserId},
     kafka::{
         self,
@@ -26,7 +28,6 @@ use crate::{
     moderation_client::ModerationClient,
     place::Place,
     taste::{self, Target, TasteEvent},
-    vector_client::{Related, VectorClient},
 };
 
 // reddit's limits, the same as the maxLength of the web app's post form
@@ -38,9 +39,13 @@ const FEED_PAGE_SIZE: usize = 5;
 // the start of a post's body in the feed: more than a card's lines (the web app cuts it to them and adds …), the
 // whole body (up to MAX_BODY) is for the post's own page. characters and not bytes, so a multi-byte letter is never
 // cut in half
-const FEED_BODY_PREVIEW: usize = 650;
+const FEED_BODY_PREVIEW_LIMIT: usize = 650;
 /// posts of the row under a post's page
-const RELATED_POSTS: usize = 10;
+const NUMBER_OF_RELATED_POSTS: usize = 10;
+/// posts of a city recommended to a person
+const RECOMMENDED_POSTS_PAGE_SIZE: usize = 20;
+/// the person's tastes that weigh most, the place's centroids nearest them find the recommended posts
+const FAVORITE_TASTES: usize = 3;
 
 /// `CreatePostRequest` in the web app.
 #[derive(Debug, Deserialize)]
@@ -297,9 +302,10 @@ pub struct ListPostsQuery {
     /// ISO 3166-1 alpha-2
     country: String,
     city: String,
-    /// the last post id of the page before, the posts older than it come next. the first page leaves it out.
-    /// a post id and not a page number, so posts written while scrolling don't shift the pages
-    before: Option<Uuid>,
+    /// the last post id of the page before, the posts after it in the list come next: older ones in a city's feed.
+    /// the first page leaves it out. a post id and not a page number, so posts written while scrolling don't shift
+    /// the pages
+    cursor: Option<Uuid>,
 }
 
 /// `PostFeedItem` in the web app.
@@ -342,9 +348,9 @@ pub async fn list(
         &mut conn,
         country,
         city,
-        query.before,
+        query.cursor,
         FEED_PAGE_SIZE,
-        FEED_BODY_PREVIEW,
+        FEED_BODY_PREVIEW_LIMIT,
     )
     .await
     .map_err(failed)?;
@@ -376,7 +382,7 @@ pub struct ListRelatedQuery {
 pub async fn list_related(
     _: UserId,
     State(pool): State<Pool>,
-    State(vector): State<VectorClient>,
+    State(grpc_client): State<GrpcClient>,
     Query(query): Query<ListRelatedQuery>,
 ) -> Result<Json<Vec<PostFeedItem>>, (StatusCode, &'static str)> {
     let country = query.country.trim();
@@ -408,11 +414,11 @@ pub async fn list_related(
         city,
     };
     // none when the post isn't indexed yet
-    let ids = vector
-        .related_posts(&related, RELATED_POSTS)
+    let ids = grpc_client
+        .related_posts(&related, NUMBER_OF_RELATED_POSTS)
         .await
         .map_err(|err| {
-            tracing::error!(error = err, "fail to search related posts");
+            tracing::error!(error = %err, "fail to search related posts");
             error
         })?;
     if ids.is_empty() {
@@ -420,10 +426,93 @@ pub async fn list_related(
     }
 
     let mut conn = pool.get_conn().await.map_err(failed)?;
-    let mut posts = post::select_posts(&mut conn, &ids, FEED_BODY_PREVIEW)
+    let mut by_id: HashMap<Uuid, PostWithPlaces> =
+        post::select_posts(&mut conn, &ids, FEED_BODY_PREVIEW_LIMIT)
+            .await
+            .map_err(failed)?
+            .into_iter()
+            .map(|post| (post.id, post))
+            .collect();
+    // in the order of ids, as the vector service ranked them: select_posts gives them in no order. one deleted since
+    // it was indexed isn't among them, and is left out
+    let posts: Vec<PostWithPlaces> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
+    if posts.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+
+    // the authors' profiles are sharded by their own id, so they're read apart instead of joined
+    let authors =
+        profile::select_brief_profiles(&mut conn, posts.iter().map(|post| post.user_id).collect())
+            .await
+            .map_err(failed)?;
+
+    Ok(Json(feed_items(posts, &authors)))
+}
+
+/// `GET /post/recommended`: the posts of a city most like what the person asking likes, by locals and travelers both,
+/// as `GET /post/list`'s cards. their FAVORITE_TASTES tastes that weigh most go to the vector service, which finds
+/// the city's k-means centroids nearest them (or its country's, or global's, when it has none) and the posts nearest
+/// those. vitess has the posts, so one deleted since isn't there. none for a person with no taste yet
+pub async fn list_recommended(
+    UserId(user_id): UserId,
+    State(pool): State<Pool>,
+    State(grpc_client): State<GrpcClient>,
+    Query(query): Query<ListPostsQuery>,
+) -> Result<Json<Vec<PostFeedItem>>, (StatusCode, &'static str)> {
+    let country = query.country.trim();
+    let city = query.city.trim();
+    if !cities::is_city(country, city) {
+        return Err((StatusCode::BAD_REQUEST, "The city is invalid"));
+    }
+
+    let error = (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Failed to load recommended posts",
+    );
+    let failed = |err: mysql_async::Error| {
+        tracing::error!(error = %err, "fail to list recommended posts");
+        error
+    };
+    let tastes = {
+        // given back before the vector service is asked
+        let mut conn = pool.get_conn().await.map_err(failed)?;
+        user_taste::select_all(&mut conn, user_id)
+            .await
+            .map_err(failed)?
+    };
+    let favorites = taste::favorites(tastes, FAVORITE_TASTES);
+    if favorites.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    // the most alike first
+    let ids = grpc_client
+        .recommended_posts(
+            favorites,
+            country,
+            city,
+            query.cursor,
+            RECOMMENDED_POSTS_PAGE_SIZE,
+        )
         .await
-        .map_err(failed)?;
-    posts.sort_by_key(|post| ids.iter().position(|id| *id == post.id));
+        .map_err(|err| {
+            tracing::error!(error = %err, "fail to search recommended posts");
+            error
+        })?;
+    if ids.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+
+    let mut conn = pool.get_conn().await.map_err(failed)?;
+    let mut by_id: HashMap<Uuid, PostWithPlaces> =
+        post::select_posts(&mut conn, &ids, FEED_BODY_PREVIEW_LIMIT)
+            .await
+            .map_err(failed)?
+            .into_iter()
+            .map(|post| (post.id, post))
+            .collect();
+    // in the order of ids, as the vector service ranked them: select_posts gives them in no order. one deleted since
+    // it was indexed isn't among them, and is left out
+    let posts: Vec<PostWithPlaces> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
     if posts.is_empty() {
         return Ok(Json(Vec::new()));
     }
@@ -466,7 +555,7 @@ fn feed_items(
 pub struct ListUserPostsQuery {
     user_id: Uuid,
     /// the last post id of the page before, as in the city's feed. the first page leaves it out
-    before: Option<Uuid>,
+    cursor: Option<Uuid>,
 }
 
 /// `UserPostItem` in the web app: a post as a line of its author's profile. no author: the profile above the list
@@ -498,9 +587,9 @@ pub async fn list_by_user(
     let posts = post::select_user_posts(
         &mut conn,
         query.user_id,
-        query.before,
+        query.cursor,
         FEED_PAGE_SIZE,
-        FEED_BODY_PREVIEW,
+        FEED_BODY_PREVIEW_LIMIT,
     )
     .await
     .map_err(failed)?;

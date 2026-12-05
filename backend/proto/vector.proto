@@ -8,6 +8,7 @@ package vectorservice;
 // posts are alike, vitess has the posts themselves
 service VectorService {
   rpc RelatedPosts(RelatedPostsRequest) returns (RelatedPostsResponse);
+  rpc RecommendedPosts(RecommendedPostsRequest) returns (RecommendedPostsResponse);
 }
 
 // the posts most like the post of id, by people of the same role: of the city first, then of the rest of its country
@@ -24,5 +25,28 @@ message RelatedPostsRequest {
 
 message RelatedPostsResponse {
   // the 16 bytes of each post's uuid, the nearest first, without the post asked about. none when it isn't indexed yet
+  repeated bytes ids = 1;
+}
+
+// the posts of the place most like a person's tastes: the place's k-means centroids nearest the tastes, then the posts
+// nearest each of those
+message RecommendedPostsRequest {
+  // the person's favorite tastes, each of the embedding model's numbers, of length 1
+  repeated Taste tastes = 1;
+  // ISO 3166-1 alpha-2
+  string country = 2;
+  string city = 3;
+  uint32 limit = 4;
+  // the 16 bytes of the last post's uuid of the page before, the posts after it in the list come next. empty for the
+  // first page. one no longer in the list, as its centroids' posts were searched again since, starts it over
+  bytes cursor = 5;
+}
+
+message Taste {
+  repeated float vector = 1;
+}
+
+message RecommendedPostsResponse {
+  // the 16 bytes of each post's uuid, the most alike first. none when no place, not even global, has centroids yet
   repeated bytes ids = 1;
 }

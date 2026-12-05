@@ -123,6 +123,30 @@ pub fn compute(tastes: &[Taste], post_vector: &[f32], event_weight: f32) -> NewT
     }
 }
 
+/// The vectors of the n tastes that weigh most now, the heaviest first. the profile's doesn't fade: it's what the
+/// person says they like until they change it, at its own weight
+pub fn favorites(tastes: Vec<Taste>, n: usize) -> Vec<Vec<f32>> {
+    let mut weighed: Vec<(f32, Taste)> = tastes
+        .into_iter()
+        .map(|taste| {
+            let weight = if taste.slot == PROFILE_SLOT {
+                taste.weight
+            } else {
+                decayed_weight(taste.weight, taste.age_days)
+            };
+            (weight, taste)
+        })
+        .collect();
+    // by slot after, so the same weights come in the same order
+    weighed
+        .sort_by(|(a, a_taste), (b, b_taste)| b.total_cmp(a).then(a_taste.slot.cmp(&b_taste.slot)));
+    weighed
+        .into_iter()
+        .take(n)
+        .map(|(_, taste)| taste.vector)
+        .collect()
+}
+
 /// The weight as it is now: it halves about every three weeks since it was saved
 fn decayed_weight(weight: f32, age_days: f64) -> f32 {
     weight * (-age_days.max(0.0) / DECAY_TAU_DAYS).exp() as f32
@@ -306,6 +330,32 @@ mod tests {
                 weight: 1.0
             }
         );
+    }
+
+    #[test]
+    fn favorites_are_the_heaviest_after_decay() {
+        let tastes = vec![
+            taste(1, &[1.0], 2.0, 0.0),
+            // the most saved, but long ago
+            taste(2, &[2.0], 3.0, 90.0),
+            taste(3, &[3.0], 0.5, 0.0),
+            taste(4, &[4.0], 1.5, 0.0),
+        ];
+        assert_eq!(favorites(tastes, 3), vec![vec![1.0], vec![4.0], vec![3.0]]);
+    }
+
+    #[test]
+    fn the_profiles_taste_does_not_fade() {
+        let tastes = vec![
+            taste(PROFILE_SLOT, &[0.0], 1.0, 365.0),
+            taste(1, &[1.0], 1.2, DECAY_TAU_DAYS),
+        ];
+        assert_eq!(favorites(tastes, 3), vec![vec![0.0], vec![1.0]]);
+    }
+
+    #[test]
+    fn no_tastes_are_no_favorites() {
+        assert!(favorites(Vec::new(), 3).is_empty());
     }
 
     #[test]

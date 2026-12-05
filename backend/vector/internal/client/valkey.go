@@ -1,0 +1,202 @@
+package client
+
+import (
+	"backend/common"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+	"math"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/valkey-io/valkey-go"
+)
+
+// kmeansPrefix is airflow/kmeans/kmeans.py's KEY_PREFIX: a place's centroids are under it, a day's k-means of its
+// recent posts
+const kmeansPrefix = "holidayfriend:kmeans"
+
+// recommendedPrefix is of the posts a centroid found, under its place and index as its key is
+const recommendedPrefix = "holidayfriend:recommended"
+
+// recommendedTTL is how long a centroid's posts are kept: new posts show by then, and a centroid of yesterday's index
+// is of the same taste as today's, as long as the posts don't move much
+const recommendedTTL = time.Hour
+
+// centroidsCacheTTL bounds the client side cache of a place's centroids, 128 KiB read for every recommendation.
+// valkey says when a key is set again, this is in case it can't
+const centroidsCacheTTL = 10 * time.Minute
+
+// scoredIdSize is a post's id and its score as a little endian float32
+const scoredIdSize = 16 + 4
+
+// Kmeans is a place's centroids, each of Dimension numbers of length 1, the index of each its taste's
+type Kmeans struct {
+	Place     Place
+	Centroids [][]float32
+}
+
+type ValkeyClient interface {
+	// FindKmeans is the centroids of the most specific of the place, its country and global that has them, nil when
+	// none has
+	FindKmeans(ctx context.Context, place Place) (*Kmeans, error)
+	// FindRecommended is the posts saved for the place's centroid of index, the nearest first. found is false when
+	// there are none or they expired
+	FindRecommended(ctx context.Context, place Place, index int) (posts []ScoredId, found bool, err error)
+	// SaveRecommended keeps the posts the place's centroid of index found for recommendedTTL, none too
+	SaveRecommended(ctx context.Context, place Place, index int, posts []ScoredId) error
+	Close()
+}
+
+type valkeyClient struct {
+	client valkey.Client
+}
+
+// NewValkeyClient connects to valkey over tls with the VALKEY_* env of the config map, as my-server's services do
+func NewValkeyClient() (ValkeyClient, error) {
+	tlsConfig, err := common.CreateTLSConfig("", "", os.Getenv("VALKEY_CA_CERT_PATH"))
+	if err != nil {
+		return nil, fmt.Errorf("valkey: fail to create the tls config: %w", err)
+	}
+	tlsConfig.ServerName = os.Getenv("VALKEY_HOST")
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress: []string{os.Getenv("VALKEY_ADDRESS")},
+		TLSConfig:   tlsConfig,
+		Username:    os.Getenv("VALKEY_USERNAME"),
+		Password:    os.Getenv("VALKEY_PASSWORD"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("valkey: fail to connect: %w", err)
+	}
+	return &valkeyClient{client: client}, nil
+}
+
+func (c *valkeyClient) FindKmeans(ctx context.Context, place Place) (*Kmeans, error) {
+	for _, tried := range fallbackPlaces(place) {
+		key := kmeansKey(tried)
+		raw, err := c.client.DoCache(ctx, c.client.B().Get().Key(key).Cache(), centroidsCacheTTL).AsBytes()
+		if valkey.IsValkeyNil(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("valkey: fail to get %s: %w", key, err)
+		}
+		centroids := decodeCentroids(raw)
+		if centroids == nil {
+			slog.Warn("a place's centroids aren't of Dimension numbers each", "key", key, "bytes", len(raw))
+			continue
+		}
+		return &Kmeans{Place: tried, Centroids: centroids}, nil
+	}
+	return nil, nil
+}
+
+func (c *valkeyClient) FindRecommended(ctx context.Context, place Place, index int) ([]ScoredId, bool, error) {
+	key := recommendedKey(place, index)
+	raw, err := c.client.Do(ctx, c.client.B().Get().Key(key).Build()).AsBytes()
+	if valkey.IsValkeyNil(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("valkey: fail to get %s: %w", key, err)
+	}
+	posts, ok := decodeScoredIds(raw)
+	if !ok {
+		slog.Warn("saved recommended posts aren't of whole ids and scores", "key", key, "bytes", len(raw))
+		return nil, false, nil
+	}
+	return posts, true, nil
+}
+
+func (c *valkeyClient) SaveRecommended(ctx context.Context, place Place, index int, posts []ScoredId) error {
+	key := recommendedKey(place, index)
+	command := c.client.B().Set().Key(key).Value(valkey.BinaryString(encodeScoredIds(posts))).Ex(recommendedTTL).Build()
+	if err := c.client.Do(ctx, command).Error(); err != nil {
+		return fmt.Errorf("valkey: fail to set %s: %w", key, err)
+	}
+	return nil
+}
+
+func (c *valkeyClient) Close() {
+	c.client.Close()
+}
+
+// fallbackPlaces is the place, then its country, then global: kmeans.py keys a city or a country only with posts
+// enough, global always
+func fallbackPlaces(place Place) []Place {
+	var places []Place
+	if place.Country != "" {
+		if place.City != "" {
+			places = append(places, place)
+		}
+		places = append(places, Place{Country: place.Country})
+	}
+	return append(places, Place{})
+}
+
+// placeSuffix is kmeans.py's country_key and city_key without the prefix, global for anywhere
+func placeSuffix(place Place) string {
+	switch {
+	case place.Country == "":
+		return "global"
+	case place.City == "":
+		return place.Country
+	default:
+		return place.Country + ":" + place.City
+	}
+}
+
+func kmeansKey(place Place) string {
+	return kmeansPrefix + ":" + placeSuffix(place)
+}
+
+func recommendedKey(place Place, index int) string {
+	return recommendedPrefix + ":" + placeSuffix(place) + ":" + strconv.Itoa(index)
+}
+
+// decodeCentroids is of kmeans.py's encode: the centroids' little endian float32s one after the other. nil when
+// they aren't whole centroids of Dimension numbers
+func decodeCentroids(raw []byte) [][]float32 {
+	const size = Dimension * 4
+	if len(raw) == 0 || len(raw)%size != 0 {
+		return nil
+	}
+	centroids := make([][]float32, len(raw)/size)
+	for i := range centroids {
+		centroid := make([]float32, Dimension)
+		for j := range centroid {
+			centroid[j] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*size+j*4:]))
+		}
+		centroids[i] = centroid
+	}
+	return centroids
+}
+
+// encodeScoredIds is each post's 16 bytes, then its score's little endian float32
+func encodeScoredIds(posts []ScoredId) []byte {
+	raw := make([]byte, 0, len(posts)*scoredIdSize)
+	for _, post := range posts {
+		raw = append(raw, post.Id[:]...)
+		raw = binary.LittleEndian.AppendUint32(raw, math.Float32bits(post.Score))
+	}
+	return raw
+}
+
+// decodeScoredIds of none is none, not false: a centroid that found nothing is saved as that
+func decodeScoredIds(raw []byte) ([]ScoredId, bool) {
+	if len(raw)%scoredIdSize != 0 {
+		return nil, false
+	}
+	posts := make([]ScoredId, len(raw)/scoredIdSize)
+	for i := range posts {
+		entry := raw[i*scoredIdSize:]
+		posts[i] = ScoredId{
+			Id:    uuid.UUID(entry[:16]),
+			Score: math.Float32frombits(binary.LittleEndian.Uint32(entry[16:])),
+		}
+	}
+	return posts, true
+}

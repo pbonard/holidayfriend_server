@@ -2,6 +2,7 @@ package consumer
 
 import (
 	"backend/common"
+	"backend/vector/internal/client"
 	"backend/vector/internal/dto"
 	"context"
 	"encoding/json"
@@ -42,6 +43,10 @@ func (s *fakeService) UpdateTaste(_ context.Context, userId uuid.UUID, event dto
 }
 
 func (s *fakeService) RelatedPosts(context.Context, uuid.UUID, string, string, string, int) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *fakeService) RecommendedPosts(context.Context, [][]float32, client.Place, uuid.UUID, int) ([]client.ScoredId, error) {
 	return nil, nil
 }
 

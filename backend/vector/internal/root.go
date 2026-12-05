@@ -23,7 +23,8 @@ import (
 // grpcAddress is where holidayfriend-server asks for related posts, through the service's port 80
 const grpcAddress = ":50051"
 
-// NewServer indexes the posts and profiles of the holidayfriend.vector topic and answers which posts are alike, until SIGTERM. it exits
+// NewServer indexes the posts and profiles of the holidayfriend.vector topic and answers which posts are alike, and
+// which are like a person's tastes, until SIGTERM. it exits
 // when it can't start or the consumer stops by itself: the pod restarts instead
 func NewServer() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{AddSource: true})))
@@ -34,11 +35,9 @@ func NewServer() {
 
 	// holidayfriend-server has the posts and profiles, a changed one is read through its grpc, and keeps the profiles'
 	// taste vectors: host:port
-	serverConn, err := client.NewServerConn(common.RequiredEnv("SERVER_GRPC_ADDRESS"))
+	grpcClient, err := client.NewGRPCClient(common.RequiredEnv("SERVER_GRPC_ADDRESS"))
 	exitOnError(err, "fail to connect to holidayfriend-server")
-	defer serverConn.Close()
-	postClient := client.NewPostClient(serverConn)
-	profileClient := client.NewProfileClient(serverConn)
+	defer grpcClient.Close()
 
 	timeoutSeconds, err := strconv.Atoi(common.RequiredEnv("OLLAMA_TIMEOUT_SECONDS"))
 	exitOnError(err, "OLLAMA_TIMEOUT_SECONDS must be a number of seconds")
@@ -53,7 +52,12 @@ func NewServer() {
 	exitOnError(err, "fail to connect to milvus")
 	defer m.Close(context.Background())
 
-	s := service.NewService(postClient, profileClient, e, m)
+	// the places' k-means centroids airflow writes, and the posts each one found, kept a while
+	v, err := client.NewValkeyClient()
+	exitOnError(err, "fail to connect to valkey")
+	defer v.Close()
+
+	s := service.NewService(grpcClient, e, m, v)
 
 	p, err := producer.NewSyncProducer("vector")
 	exitOnError(err, "fail to create the producer")

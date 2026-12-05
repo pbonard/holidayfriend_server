@@ -28,7 +28,7 @@ func (s *fakePostServer) GetPost(_ context.Context, in *proto.GetPostRequest) (*
 	return &proto.GetPostResponse{Post: s.posts[id]}, nil
 }
 
-func postClientOf(t *testing.T, posts map[uuid.UUID]*proto.Post) PostClient {
+func grpcClientOf(t *testing.T, posts map[uuid.UUID]*proto.Post) GRPCClient {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := grpc.NewServer()
@@ -36,15 +36,15 @@ func postClientOf(t *testing.T, posts map[uuid.UUID]*proto.Post) PostClient {
 	go server.Serve(lis)
 	t.Cleanup(server.Stop)
 
-	conn, err := NewServerConn(lis.Addr().String())
+	c, err := NewGRPCClient(lis.Addr().String())
 	require.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	return NewPostClient(conn)
+	t.Cleanup(func() { c.Close() })
+	return c
 }
 
 func TestGetPostReadsThePostWithItsCities(t *testing.T) {
 	id, userId := uuid.UUID{15: 1}, uuid.UUID{15: 2}
-	c := postClientOf(t, map[uuid.UUID]*proto.Post{id: {
+	c := grpcClientOf(t, map[uuid.UUID]*proto.Post{id: {
 		Id: id[:], UserId: userId[:], Role: "traveler", Title: "title", Body: "body",
 		Places: []*proto.Place{{Country: "JP", City: "Tokyo"}},
 	}})
@@ -58,7 +58,7 @@ func TestGetPostReadsThePostWithItsCities(t *testing.T) {
 }
 
 func TestGetPostIsNilForAPostThatIsGone(t *testing.T) {
-	post, err := postClientOf(t, nil).GetPost(context.Background(), uuid.UUID{15: 1})
+	post, err := grpcClientOf(t, nil).GetPost(context.Background(), uuid.UUID{15: 1})
 	require.NoError(t, err)
 	assert.Nil(t, post)
 }

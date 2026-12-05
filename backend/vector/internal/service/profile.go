@@ -15,20 +15,20 @@ const profileSlot = 0
 const profileWeight = 1.0
 
 func (s *service) IndexProfile(ctx context.Context, userId uuid.UUID) error {
-	profile, err := s.profileClient.GetProfile(ctx, userId)
+	profile, err := s.grpcClient.GetProfile(ctx, userId)
 	if err != nil {
 		return err
 	}
 	text := profileText(profile)
 	// gone, or nothing answered: no taste to say
 	if text == "" {
-		return s.profileClient.DeleteTaste(ctx, userId, profileSlot)
+		return s.grpcClient.DeleteTaste(ctx, userId, profileSlot)
 	}
 	vector, err := s.embeddingClient.Embed(ctx, text)
 	if err != nil {
 		return err
 	}
-	return s.profileClient.SaveTaste(ctx, userId, profileSlot, vector, profileWeight)
+	return s.grpcClient.SaveTaste(ctx, userId, profileSlot, vector, profileWeight)
 }
 
 // profileText is the answered fields, each after the web app's label of it: an answer like "Seoul" says more with
