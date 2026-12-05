@@ -9,7 +9,7 @@ circuitBreaker:
 
 apps:
   server:
-    image: "holidayfriend/server:563a736"
+    image: "holidayfriend/server:02f57aa"
     # longer than the / of web-route, so the gateway sends this path here instead of to the web app
     routePath: /api
     # MYSQL_USERNAME and MYSQL_PASSWORD
@@ -23,7 +23,7 @@ apps:
   # routePath: only server calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste,
   # through server's grpc
   vector:
-    image: "holidayfriend/vector:563a736"
+    image: "holidayfriend/vector:02f57aa"
     kafka: true
     # the places' k-means centroids airflow writes, and the posts each one found, kept an hour
     valkey: true
