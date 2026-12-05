@@ -19,16 +19,17 @@ import (
 // recent posts
 const kmeansPrefix = "holidayfriend:kmeans"
 
-// recommendedPrefix is of the posts a centroid found, under the place they were searched in and the centroid's index
-const recommendedPrefix = "holidayfriend:recommended"
+// kmeansPostsPrefix is of the posts a centroid found, under the place they were searched in and the centroid's index:
+// recommended and related posts read them alike
+const kmeansPostsPrefix = "holidayfriend:kmeans-posts"
 
-// recommendedTTL is how long a centroid's posts are kept: new posts show by then. the key is the index alone, so when a
+// kmeansPostsTTL is how long a centroid's posts are kept: new posts show by then. the key is the index alone, so when a
 // place's vectors change, the daily run's or ones it starts or stops borrowing, the posts of the old index's taste
 // show this long at most, as the vectors themselves (vectorsCacheTTL)
-const recommendedTTL = 10 * time.Minute
+const kmeansPostsTTL = 10 * time.Minute
 
-// vectorsCacheTTL bounds the client side cache of a place's vectors, 128 KiB read for every recommendation.
-// valkey says when a key is set again, this is in case it can't
+// vectorsCacheTTL bounds the client side cache of a place's vectors, 128 KiB read for every recommended or related
+// list. valkey says when a key is set again, this is in case it can't
 const vectorsCacheTTL = 10 * time.Minute
 
 // scoredIdSize is a post's id, its score as a little endian float32 and its role's byte
@@ -50,11 +51,11 @@ type ValkeyClient interface {
 	// FindKmeans is the vectors of the most specific of the place, its country and global that has them, nil when
 	// none has
 	FindKmeans(ctx context.Context, place Place) (*Kmeans, error)
-	// FindRecommended is the posts of the place saved for the centroid of index, the nearest first. found is false
+	// FindKmeansPosts is the posts of the place saved for the centroid of index, the nearest first. found is false
 	// when there are none or they expired
-	FindRecommended(ctx context.Context, place Place, index int) (posts []ScoredId, found bool, err error)
-	// SaveRecommended keeps the posts of the place the centroid of index found for recommendedTTL, none too
-	SaveRecommended(ctx context.Context, place Place, index int, posts []ScoredId) error
+	FindKmeansPosts(ctx context.Context, place Place, index int) (posts []ScoredId, found bool, err error)
+	// SaveKmeansPosts keeps the posts of the place the centroid of index found for kmeansPostsTTL, none too
+	SaveKmeansPosts(ctx context.Context, place Place, index int, posts []ScoredId) error
 	Close()
 }
 
@@ -102,8 +103,8 @@ func (c *valkeyClient) FindKmeans(ctx context.Context, place Place) (*Kmeans, er
 	return nil, nil
 }
 
-func (c *valkeyClient) FindRecommended(ctx context.Context, place Place, index int) ([]ScoredId, bool, error) {
-	key := recommendedKey(place, index)
+func (c *valkeyClient) FindKmeansPosts(ctx context.Context, place Place, index int) ([]ScoredId, bool, error) {
+	key := kmeansPostsKey(place, index)
 	raw, err := c.client.Do(ctx, c.client.B().Get().Key(key).Build()).AsBytes()
 	if valkey.IsValkeyNil(err) {
 		return nil, false, nil
@@ -113,15 +114,15 @@ func (c *valkeyClient) FindRecommended(ctx context.Context, place Place, index i
 	}
 	posts, ok := decodeScoredIds(raw)
 	if !ok {
-		slog.Warn("saved recommended posts aren't of whole ids and scores", "key", key, "bytes", len(raw))
+		slog.Warn("saved kmeans posts aren't of whole ids and scores", "key", key, "bytes", len(raw))
 		return nil, false, nil
 	}
 	return posts, true, nil
 }
 
-func (c *valkeyClient) SaveRecommended(ctx context.Context, place Place, index int, posts []ScoredId) error {
-	key := recommendedKey(place, index)
-	command := c.client.B().Set().Key(key).Value(valkey.BinaryString(encodeScoredIds(posts))).Ex(recommendedTTL).Build()
+func (c *valkeyClient) SaveKmeansPosts(ctx context.Context, place Place, index int, posts []ScoredId) error {
+	key := kmeansPostsKey(place, index)
+	command := c.client.B().Set().Key(key).Value(valkey.BinaryString(encodeScoredIds(posts))).Ex(kmeansPostsTTL).Build()
 	if err := c.client.Do(ctx, command).Error(); err != nil {
 		return fmt.Errorf("valkey: fail to set %s: %w", key, err)
 	}
@@ -161,9 +162,9 @@ func kmeansKey(place Place) string {
 	return kmeansPrefix + ":" + placeSuffix(place)
 }
 
-// recommendedKey is of the place's posts searched with the centroid of index
-func recommendedKey(place Place, index int) string {
-	return recommendedPrefix + ":" + placeSuffix(place) + ":" + strconv.Itoa(index)
+// kmeansPostsKey is of the place's posts searched with the centroid of index
+func kmeansPostsKey(place Place, index int) string {
+	return kmeansPostsPrefix + ":" + placeSuffix(place) + ":" + strconv.Itoa(index)
 }
 
 // decodeVectors is of kmeans.py's encode: the vectors' little endian float32s one after the other. nil when
