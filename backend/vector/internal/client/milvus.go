@@ -100,6 +100,8 @@ func NewMilvusClient(ctx context.Context, url string) (MilvusClient, error) {
 		if err := client.CreateCollection(ctx, postCollectionOption()); err != nil {
 			return nil, fmt.Errorf("milvus: fail to create the collection: %w", err)
 		}
+	} else if err := createPlaceIndexes(ctx, client); err != nil {
+		return nil, err
 	}
 	// a collection made without loading, or released, can't be searched. loading a loaded one is a no-op
 	task, err := client.LoadCollection(ctx, milvusclient.NewLoadCollectionOption(postCollection))
@@ -247,11 +249,41 @@ func postSchema() *entity.Schema {
 		WithField(entity.NewField().WithName("vector").WithDataType(entity.FieldTypeFloatVector).WithDim(Dimension))
 }
 
-// postCollectionOption makes the collection with its index, as holidayfriend-server's rust one did
+// placeIndexFields are SearchRelated's ARRAY_CONTAINS filter: an inverted index finds a place's posts without reading
+// every post's places, so the search only goes over them
+var placeIndexFields = []string{"countries", "cities"}
+
+// postCollectionOption makes the collection with its indexes, the vector's as holidayfriend-server's rust one did
 func postCollectionOption() milvusclient.CreateCollectionOption {
-	return milvusclient.NewCreateCollectionOption(postCollection, postSchema()).
-		WithIndexOptions(
-			milvusclient.NewCreateIndexOption(postCollection, "vector", index.NewAutoIndex(entity.COSINE)).
-				WithIndexName("vector"),
-		)
+	options := []milvusclient.CreateIndexOption{
+		milvusclient.NewCreateIndexOption(postCollection, "vector", index.NewAutoIndex(entity.COSINE)).
+			WithIndexName("vector"),
+	}
+	for _, field := range placeIndexFields {
+		options = append(options, placeIndexOption(field))
+	}
+	return milvusclient.NewCreateCollectionOption(postCollection, postSchema()).WithIndexOptions(options...)
+}
+
+// placeIndexOption is named as its field, as the vector's
+func placeIndexOption(field string) milvusclient.CreateIndexOption {
+	return milvusclient.NewCreateIndexOption(postCollection, field, index.NewInvertedIndex()).WithIndexName(field)
+}
+
+// createPlaceIndexes adds the place indexes a collection made before them hasn't. milvus builds them after: until then
+// a filter reads the posts' places as it did without, so nothing waits for it
+func createPlaceIndexes(ctx context.Context, client *milvusclient.Client) error {
+	names, err := client.ListIndexes(ctx, milvusclient.NewListIndexOption(postCollection))
+	if err != nil {
+		return fmt.Errorf("milvus: fail to list the indexes: %w", err)
+	}
+	for _, field := range placeIndexFields {
+		if slices.Contains(names, field) {
+			continue
+		}
+		if _, err := client.CreateIndex(ctx, placeIndexOption(field)); err != nil {
+			return fmt.Errorf("milvus: fail to create the %s index: %w", field, err)
+		}
+	}
+	return nil
 }

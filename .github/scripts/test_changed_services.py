@@ -23,6 +23,12 @@ class SelectServicesTest(unittest.TestCase):
         self.assertEqual(names(["backend/common/proto/post.pb.go"]), ["vector"])
         self.assertEqual(names(["backend/go.sum"]), ["vector"])
 
+    def test_the_centroids_job_selects_its_image(self):
+        self.assertEqual(names(["airflow/centroids/requirements.txt"]), ["centroids"])
+        self.assertEqual(names(["airflow/centroids/centroids.py"]), ["centroids"])
+        # the dag and the config maps are applied by hand
+        self.assertEqual(names(["airflow/dags/holidayfriend_centroids.py", "airflow/kustomization.yaml"]), [])
+
     def test_a_change_of_both_selects_both(self):
         self.assertEqual(names(["backend/src/main.rs", "backend/vector/main.go"]), ["server", "vector"])
 
