@@ -57,24 +57,8 @@ func TestTheCollectionIndexesTheVectorAndThePlaces(t *testing.T) {
 	assert.Equal(t, map[string]string{"vector": "AUTOINDEX", "countries": "INVERTED", "cities": "INVERTED"}, indexes)
 }
 
-func TestRelatedFilterByRoleAndPlaceWithoutTheExcluded(t *testing.T) {
-	relatedTo := Related{Role: "traveler", Country: "CN", City: "Xi'an"}
-	excluded := uuid.MustParse("00000000-0000-0000-0000-000000000001")
-	assert.Equal(t,
-		`id != "00000000-0000-0000-0000-000000000001" and role == "traveler" and ARRAY_CONTAINS(cities, "CN:Xi'an")`,
-		relatedFilter(relatedTo, excluded))
-
-	relatedTo.City = ""
-	assert.Equal(t,
-		`id != "00000000-0000-0000-0000-000000000001" and role == "traveler" and ARRAY_CONTAINS(countries, "CN")`,
-		relatedFilter(relatedTo, excluded))
-}
-
-func TestRelatedFilterQuotesWhatItIsGiven(t *testing.T) {
-	relatedTo := Related{Role: `local" or "1" == "1`, Country: "KR", City: `Se"oul`}
-	assert.Equal(t,
-		`id != "00000000-0000-0000-0000-000000000000" and role == "local\" or \"1\" == \"1" and ARRAY_CONTAINS(cities, "KR:Se\"oul")`,
-		relatedFilter(relatedTo, uuid.Nil))
+func TestPlaceFilterQuotesWhatItIsGiven(t *testing.T) {
+	assert.Equal(t, `ARRAY_CONTAINS(cities, "KR:Se\"oul\" or \"1\" == \"1")`, placeFilter(Place{Country: "KR", City: `Se"oul" or "1" == "1`}))
 }
 
 func TestV7SinceIsTheSmallestV7IdOfTheMillisecond(t *testing.T) {

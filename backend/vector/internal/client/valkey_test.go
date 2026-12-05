@@ -16,12 +16,12 @@ func TestACityFallsBackToItsCountryThenGlobal(t *testing.T) {
 	assert.Equal(t, []Place{{}}, fallbackPlaces(Place{}))
 }
 
-func TestKeysAreKmeansPysAndTheRecommendedUnderTheirPlaceAndIndex(t *testing.T) {
+func TestKeysAreKmeansPysAndTheirPostsUnderTheirPlaceAndIndex(t *testing.T) {
 	assert.Equal(t, "holidayfriend:kmeans:KR:Seoul", kmeansKey(Place{Country: "KR", City: "Seoul"}))
 	assert.Equal(t, "holidayfriend:kmeans:KR", kmeansKey(Place{Country: "KR"}))
 	assert.Equal(t, "holidayfriend:kmeans:global", kmeansKey(Place{}))
-	assert.Equal(t, "holidayfriend:recommended:KR:Seoul:7", recommendedKey(Place{Country: "KR", City: "Seoul"}, 7))
-	assert.Equal(t, "holidayfriend:recommended:KR:0", recommendedKey(Place{Country: "KR"}, 0))
+	assert.Equal(t, "holidayfriend:kmeans-posts:KR:Seoul:7", kmeansPostsKey(Place{Country: "KR", City: "Seoul"}, 7))
+	assert.Equal(t, "holidayfriend:kmeans-posts:KR:0", kmeansPostsKey(Place{Country: "KR"}, 0))
 }
 
 func TestVectorsAreTheirLittleEndianFloat32sOneAfterTheOther(t *testing.T) {

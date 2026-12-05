@@ -22,15 +22,6 @@ const postCollection = "post"
 // callTimeout bounds connecting and each call with its retries: the sdk's own would go on while milvus is away
 const callTimeout = 10 * time.Second
 
-// Related is what a search is for: the posts like the vector, by the same kind of people
-type Related struct {
-	Vector  []float32
-	Role    string
-	Country string
-	// "" for anywhere in the country
-	City string
-}
-
 // Place is where a search's posts are: "" city for anywhere in the country, "" country too for anywhere at all
 type Place struct {
 	Country string
@@ -41,7 +32,7 @@ type Place struct {
 type ScoredId struct {
 	Id    uuid.UUID
 	Score float32
-	// 'local' or 'traveler', the post's. SearchPlace's only, "" of SearchRelated's
+	// 'local' or 'traveler', the post's
 	Role string
 }
 
@@ -85,9 +76,6 @@ type MilvusClient interface {
 	DeletePost(ctx context.Context, id uuid.UUID) error
 	// FindVector is the vector of the post, nil when it isn't indexed yet
 	FindVector(ctx context.Context, id uuid.UUID) ([]float32, error)
-	// SearchRelated is the ids of the posts most like the vector, the nearest first, without the post of excludedId:
-	// the one seen, the nearest of all
-	SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error)
 	// SearchPlace is the posts of the place made since most like the vector, the nearest first, by locals and
 	// travelers both, each with its role
 	SearchPlace(ctx context.Context, vector []float32, place Place, since time.Time, limit int) ([]ScoredId, error)
@@ -176,26 +164,10 @@ func (c *milvusClient) FindVector(ctx context.Context, id uuid.UUID) ([]float32,
 	return vector, nil
 }
 
-func (c *milvusClient) SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error) {
-	found, err := c.search(ctx, searchOption(relatedTo.Vector, relatedFilter(relatedTo, excludedId), limit))
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]uuid.UUID, len(found))
-	for i, scored := range found {
-		ids[i] = scored.Id
-	}
-	return ids, nil
-}
-
 func (c *milvusClient) SearchPlace(ctx context.Context, vector []float32, place Place, since time.Time, limit int) ([]ScoredId, error) {
-	return c.search(ctx, searchOption(vector, recentPlaceFilter(place, since), limit, "role"))
-}
-
-func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOption) ([]ScoredId, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	results, err := c.client.Search(ctx, option)
+	results, err := c.client.Search(ctx, searchOption(vector, recentPlaceFilter(place, since), limit))
 	if err != nil {
 		return nil, fmt.Errorf("milvus: fail to search posts: %w", err)
 	}
@@ -205,7 +177,6 @@ func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOpt
 		if result.Err != nil {
 			return nil, fmt.Errorf("milvus: fail to search posts: %w", result.Err)
 		}
-		// nil when the search didn't ask for it
 		roles := result.GetColumn("role")
 		for i := range result.ResultCount {
 			id, err := result.IDs.GetAsString(i)
@@ -218,10 +189,8 @@ func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOpt
 			}
 			// COSINE's, the larger the nearer
 			scored := ScoredId{Id: parsed, Score: result.Scores[i]}
-			if roles != nil {
-				if scored.Role, err = roles.GetAsString(i); err != nil {
-					return nil, fmt.Errorf("milvus: fail to read a post's role: %w", err)
-				}
+			if scored.Role, err = roles.GetAsString(i); err != nil {
+				return nil, fmt.Errorf("milvus: fail to read a post's role: %w", err)
 			}
 			found = append(found, scored)
 		}
@@ -245,23 +214,13 @@ func upsertOption(post IndexedPost) milvusclient.UpsertOption {
 		WithFloatVectorColumn("vector", Dimension, [][]float32{post.Vector})
 }
 
-// searchOption of filter "" is of every post. outputFields are read back with each post, besides its id and score
-func searchOption(vector []float32, filter string, limit int, outputFields ...string) milvusclient.SearchOption {
-	option := milvusclient.NewSearchOption(postCollection, limit, []entity.Vector{entity.FloatVector(vector)}).
+// searchOption reads each post's role back, besides its id and score
+func searchOption(vector []float32, filter string, limit int) milvusclient.SearchOption {
+	return milvusclient.NewSearchOption(postCollection, limit, []entity.Vector{entity.FloatVector(vector)}).
 		WithANNSField("vector").
 		WithConsistencyLevel(entity.ClBounded).
-		WithOutputFields(outputFields...)
-	if filter != "" {
-		option = option.WithFilter(filter)
-	}
-	return option
-}
-
-// relatedFilter writes strings as json does, as milvus reads them. the rest, like the viewer's own posts, the client
-// hides
-func relatedFilter(relatedTo Related, excludedId uuid.UUID) string {
-	return fmt.Sprintf("id != %s and role == %s and %s",
-		quoted(excludedId.String()), quoted(relatedTo.Role), placeFilter(Place{Country: relatedTo.Country, City: relatedTo.City}))
+		WithOutputFields("role").
+		WithFilter(filter)
 }
 
 // recentPlaceFilter is of the place's posts made since: a v7 id starts with its millisecond, and milvus keeps the ids
@@ -285,7 +244,8 @@ func v7Since(at time.Time) uuid.UUID {
 	return id
 }
 
-// placeFilter is "" for anywhere, with the inverted index of the place's field else
+// placeFilter is "" for anywhere, with the inverted index of the place's field else. it writes strings as json does,
+// as milvus reads them
 func placeFilter(place Place) string {
 	switch {
 	case place.Country == "":

@@ -13,11 +13,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// numberOfRecommendedKmeans is how many of the place's vectors, the nearest the person's tastes, the posts are found by
-const numberOfRecommendedKmeans = 3
+// numberOfNearestKmeans is how many of the place's vectors, the nearest the tastes, the posts are found by
+const numberOfNearestKmeans = 3
 
 // numberOfPostsPerKmeans is how many posts a centroid's search finds and keeps, whatever a request's limit: the grpc
-// controller's maxLimit, so any request is served from what's kept
+// controller's maxLimit, so any request is served from what's kept. related posts are of one role of them
 const numberOfPostsPerKmeans = 100
 
 // cosineWeight and freshnessWeight blend a post's score: how alike it is to its centroid, and how new it is
@@ -32,25 +32,25 @@ const (
 	travelerTauDays = 14.0
 )
 
-// recentDays is how old a post is recommended at most: the window the vectors are made of, airflow/kmeans/'s
+// recentDays is how old a post is found at most: the window the vectors are made of, airflow/kmeans/'s
 // KMEANS_RECENT_DAYS
 const recentDays = 180
 
-func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error) {
+// kmeansPosts is the posts of the place nearest the numberOfNearestKmeans vectors nearest the tastes, by locals
+// and travelers both, the best first by blendedScore at now. none when no place has vectors yet
+func (s *service) kmeansPosts(ctx context.Context, tastes [][]float32, place client.Place, now time.Time) ([]client.ScoredId, error) {
 	// the vectors say what the tastes are, of the place's own or borrowed from its country or global when it has
-	// too few posts. the posts searched are the place's all the same, of the city alone
+	// too few posts. the posts searched are the place's all the same
 	kmeans, err := s.valkeyClient.FindKmeans(ctx, place)
 	if err != nil || kmeans == nil {
 		return nil, err
 	}
-	// the one time of the request: the posts searched since its window, and how fresh each is
-	now := time.Now()
 	since := now.AddDate(0, 0, -recentDays)
 	best := map[uuid.UUID]client.ScoredId{}
-	for _, index := range nearestKmeanIndexes(tastes, kmeans.Vectors, numberOfRecommendedKmeans) {
+	for _, index := range nearestKmeanIndexes(tastes, kmeans.Vectors, numberOfNearestKmeans) {
 		// the posts of the place kept for the centroid, or found in milvus and kept when there are none. valkey that
-		// fails is asked of milvus instead, a recommendation needn't wait for it
-		posts, found, err := s.valkeyClient.FindRecommended(ctx, place, index)
+		// fails is asked of milvus instead, a list needn't wait for it
+		posts, found, err := s.valkeyClient.FindKmeansPosts(ctx, place, index)
 		if err != nil {
 			slog.Warn("fail to read a centroid's posts, searching them", "err", err, "place", place, "kmeans", kmeans.Place, "index", index)
 		}
@@ -59,7 +59,7 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 			if err != nil {
 				return nil, err
 			}
-			if err := s.valkeyClient.SaveRecommended(ctx, place, index, posts); err != nil {
+			if err := s.valkeyClient.SaveKmeansPosts(ctx, place, index, posts); err != nil {
 				slog.Warn("fail to keep a centroid's posts", "err", err, "place", place, "kmeans", kmeans.Place, "index", index)
 			}
 		}
@@ -80,15 +80,7 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 		// the higher first, by id after so the same posts come in the same order
 		return cmp.Or(cmp.Compare(b.Score, a.Score), slices.Compare(a.Id[:], b.Id[:]))
 	})
-	// the list is made again for every page: a cursor whose vectors' posts were searched again since may be gone
-	// from it, the list starts over then and the client leaves out what it has
-	start := 0
-	if cursor != uuid.Nil {
-		if i := slices.IndexFunc(merged, func(post client.ScoredId) bool { return post.Id == cursor }); i >= 0 {
-			start = i + 1
-		}
-	}
-	return merged[start:min(start+limit, len(merged))], nil
+	return merged, nil
 }
 
 // blendedScore is the post's cosine similarity and its freshness, by cosineWeight and freshnessWeight. freshness is 1

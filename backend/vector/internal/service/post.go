@@ -4,13 +4,14 @@ import (
 	"backend/vector/internal/client"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 )
 
-// embeddedBody is the characters of a post's body that are embedded: what it's about is said by then, and the model
+// embeddedBodyCutOff is the characters of a post's body that are embedded: what it's about is said by then, and the model
 // takes only so much
-const embeddedBody = 2_000
+const embeddedBodyCutOff = 2_000
 
 func (s *service) IndexPost(ctx context.Context, id uuid.UUID) error {
 	post, err := s.grpcClient.GetPost(ctx, id)
@@ -30,8 +31,8 @@ func (s *service) IndexPost(ctx context.Context, id uuid.UUID) error {
 // embeddedText is not its cities: a search filters by them, and two posts aren't alike for being in the same one
 func embeddedText(title, body string) string {
 	runes := []rune(body)
-	if len(runes) > embeddedBody {
-		body = string(runes[:embeddedBody])
+	if len(runes) > embeddedBodyCutOff {
+		body = string(runes[:embeddedBodyCutOff])
 	}
 	return title + "\n\n" + body
 }
@@ -41,24 +42,41 @@ func (s *service) RelatedPosts(ctx context.Context, id uuid.UUID, role, country,
 	if err != nil || vector == nil {
 		return nil, err
 	}
-	relatedTo := client.Related{Vector: vector, Role: role, Country: country, City: city}
-	ids, err := s.milvusClient.SearchRelated(ctx, relatedTo, id, limit)
-	if err != nil || len(ids) >= limit {
-		return ids, err
-	}
-	relatedTo.City = ""
-	// the country's include the city's found already, so it's asked for as many and those are skipped
-	rest, err := s.milvusClient.SearchRelated(ctx, relatedTo, id, limit)
-	if err != nil {
-		return nil, err
-	}
-	for _, restId := range rest {
-		if len(ids) == limit {
-			break
+	now := time.Now()
+	var ids []uuid.UUID
+	// the post's vector is the taste: the posts of its nearest vectors, kept and shared with
+	// RecommendedPosts. the city's first, then the rest of its country's
+	for _, place := range []client.Place{{Country: country, City: city}, {Country: country}} {
+		posts, err := s.kmeansPosts(ctx, [][]float32{vector}, place, now)
+		if err != nil {
+			return nil, err
 		}
-		if !slices.Contains(ids, restId) {
-			ids = append(ids, restId)
+		for _, post := range posts {
+			// the country's include the city's found already
+			if post.Role != role || post.Id == id || slices.Contains(ids, post.Id) {
+				continue
+			}
+			ids = append(ids, post.Id)
+			if len(ids) == limit {
+				return ids, nil
+			}
 		}
 	}
 	return ids, nil
+}
+
+func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error) {
+	posts, err := s.kmeansPosts(ctx, tastes, place, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	// the list is made again for every page: a cursor whose vectors' posts were searched again since may be gone
+	// from it, the list starts over then and the client leaves out what it has
+	start := 0
+	if cursor != uuid.Nil {
+		if i := slices.IndexFunc(posts, func(post client.ScoredId) bool { return post.Id == cursor }); i >= 0 {
+			start = i + 1
+		}
+	}
+	return posts[start:min(start+limit, len(posts))], nil
 }
