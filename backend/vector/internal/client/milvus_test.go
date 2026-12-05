@@ -3,6 +3,7 @@ package client
 import (
 	"backend/vector/internal/dto"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/milvus-io/milvus/client/v3/entity"
@@ -74,6 +75,25 @@ func TestRelatedFilterQuotesWhatItIsGiven(t *testing.T) {
 	assert.Equal(t,
 		`id != "00000000-0000-0000-0000-000000000000" and role == "local\" or \"1\" == \"1" and ARRAY_CONTAINS(cities, "KR:Se\"oul")`,
 		relatedFilter(relatedTo, uuid.Nil))
+}
+
+func TestV7SinceIsTheSmallestV7IdOfTheMillisecond(t *testing.T) {
+	assert.Equal(t, "00000000-0001-7000-8000-000000000000", v7Since(time.UnixMilli(1)).String())
+	since := time.Date(2026, 6, 8, 3, 0, 0, 0, time.UTC)
+	id := v7Since(since)
+	assert.Equal(t, uuid.Version(7), id.Version())
+	assert.Equal(t, uuid.RFC4122, id.Variant())
+	// as the uuid package reads a v7's time
+	sec, nsec := id.Time().UnixTime()
+	assert.True(t, since.Equal(time.Unix(sec, nsec)))
+}
+
+func TestRecentPlaceFilterIsOfThePostsMadeSinceInThePlace(t *testing.T) {
+	since := time.UnixMilli(1)
+	assert.Equal(t,
+		`id >= "00000000-0001-7000-8000-000000000000" and ARRAY_CONTAINS(cities, "KR:Seoul")`,
+		recentPlaceFilter(Place{Country: "KR", City: "Seoul"}, since))
+	assert.Equal(t, `id >= "00000000-0001-7000-8000-000000000000"`, recentPlaceFilter(Place{}, since))
 }
 
 func TestPlaceFilterIsTheCitysTheCountrysOrNone(t *testing.T) {

@@ -30,8 +30,14 @@ const recommendedTTL = time.Hour
 // valkey says when a key is set again, this is in case it can't
 const centroidsCacheTTL = 10 * time.Minute
 
-// scoredIdSize is a post's id and its score as a little endian float32
-const scoredIdSize = 16 + 4
+// scoredIdSize is a post's id, its score as a little endian float32 and its role's byte
+const scoredIdSize = 16 + 4 + 1
+
+// a role's byte as it's kept, a post is a local's or a traveler's
+const (
+	localByte    = 0
+	travelerByte = 1
+)
 
 // Kmeans is a place's centroids, each of Dimension numbers of length 1, the index of each its taste's
 type Kmeans struct {
@@ -175,12 +181,18 @@ func decodeCentroids(raw []byte) [][]float32 {
 	return centroids
 }
 
-// encodeScoredIds is each post's 16 bytes, then its score's little endian float32
+// encodeScoredIds is each post's 16 bytes, then its score's little endian float32, then its role's byte: a role
+// other than local's is kept as a traveler's
 func encodeScoredIds(posts []ScoredId) []byte {
 	raw := make([]byte, 0, len(posts)*scoredIdSize)
 	for _, post := range posts {
 		raw = append(raw, post.Id[:]...)
 		raw = binary.LittleEndian.AppendUint32(raw, math.Float32bits(post.Score))
+		role := byte(travelerByte)
+		if post.Role == "local" {
+			role = localByte
+		}
+		raw = append(raw, role)
 	}
 	return raw
 }
@@ -193,9 +205,19 @@ func decodeScoredIds(raw []byte) ([]ScoredId, bool) {
 	posts := make([]ScoredId, len(raw)/scoredIdSize)
 	for i := range posts {
 		entry := raw[i*scoredIdSize:]
+		var role string
+		switch entry[20] {
+		case localByte:
+			role = "local"
+		case travelerByte:
+			role = "traveler"
+		default:
+			return nil, false
+		}
 		posts[i] = ScoredId{
 			Id:    uuid.UUID(entry[:16]),
 			Score: math.Float32frombits(binary.LittleEndian.Uint32(entry[16:])),
+			Role:  role,
 		}
 	}
 	return posts, true

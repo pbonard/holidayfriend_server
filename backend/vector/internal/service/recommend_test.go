@@ -3,8 +3,11 @@ package service
 import (
 	"backend/vector/internal/client"
 	"context"
+	"encoding/binary"
 	"errors"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -44,6 +47,25 @@ func (k *fakeValkey) SaveRecommended(_ context.Context, place client.Place, inde
 }
 
 func (k *fakeValkey) Close() {}
+
+// idsOf the posts, in their order: their scores are blended with how new they are
+func idsOf(posts []client.ScoredId) []uuid.UUID {
+	var found []uuid.UUID
+	for _, post := range posts {
+		found = append(found, post.Id)
+	}
+	return found
+}
+
+// v7At is the v7 id of the millisecond, n its last byte
+func v7At(at time.Time, n byte) uuid.UUID {
+	var id uuid.UUID
+	binary.BigEndian.PutUint64(id[:8], uint64(at.UnixMilli())<<16)
+	id[6] = 0x70
+	id[8] = 0x80
+	id[15] = n
+	return id
+}
 
 func scored(id byte, score float32) client.ScoredId {
 	return client.ScoredId{Id: ids(id)[0], Score: score}
@@ -102,7 +124,7 @@ func TestRecommendedPostsSearchTheNearestCentroidsAndKeepWhatTheyFind(t *testing
 	require.NoError(t, err)
 
 	// post 2 by the nearer of its two, then the limit. the fourth centroid's isn't searched
-	assert.Equal(t, []client.ScoredId{scored(1, 0.9), scored(2, 0.8), scored(3, 0.7)}, found)
+	assert.Equal(t, ids(1, 2, 3), idsOf(found))
 	centroids := seoulKmeans().Centroids
 	assert.Equal(t, []placeSearch{
 		{vector: centroids[0], place: korea, limit: numberOfPostsPerKmeans},
@@ -127,7 +149,7 @@ func TestRecommendedPostsOfACentroidKeptAreNotSearched(t *testing.T) {
 		RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
 	require.NoError(t, err)
 
-	assert.Equal(t, []client.ScoredId{scored(1, 0.9), scored(3, 0.7)}, found)
+	assert.Equal(t, ids(1, 3), idsOf(found))
 	require.Len(t, milvus.placeSearches, 1)
 	assert.Equal(t, seoulKmeans().Centroids[1], milvus.placeSearches[0].vector)
 	assert.Equal(t, []savedRecommended{{place: seoul, index: 1, posts: milvus.byCentroid[2]}}, kmeans.saved)
@@ -139,7 +161,7 @@ func TestRecommendedPostsAreSearchedWhenValkeyFails(t *testing.T) {
 	found, err := NewService(&fakeGRPCClient{}, &fakeEmbedding{}, milvus, kmeans).
 		RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
 	require.NoError(t, err)
-	assert.Equal(t, []client.ScoredId{scored(1, 0.9)}, found)
+	assert.Equal(t, ids(1), idsOf(found))
 	assert.Len(t, milvus.placeSearches, 3)
 }
 
@@ -166,7 +188,7 @@ func TestRecommendedPostsAfterTheCursorComeNext(t *testing.T) {
 	found, err := pagedService(&fakeMilvus{byCentroid: pagedMilvus}).
 		RecommendedPosts(context.Background(), tastes, seoul, ids(2)[0], 2)
 	require.NoError(t, err)
-	assert.Equal(t, []client.ScoredId{scored(3, 0.7), scored(4, 0.6)}, found)
+	assert.Equal(t, ids(3, 4), idsOf(found))
 }
 
 func TestRecommendedPostsAfterTheLastAreNone(t *testing.T) {
@@ -180,5 +202,61 @@ func TestRecommendedPostsStartOverOfACursorNoLongerInTheList(t *testing.T) {
 	found, err := pagedService(&fakeMilvus{byCentroid: pagedMilvus}).
 		RecommendedPosts(context.Background(), tastes, seoul, ids(9)[0], 2)
 	require.NoError(t, err)
-	assert.Equal(t, []client.ScoredId{scored(1, 0.9), scored(2, 0.8)}, found)
+	assert.Equal(t, ids(1, 2), idsOf(found))
+}
+
+// the posts of these are of cosine 0: their blended score is their freshness, by its weight
+func TestFreshnessFallsToOneOverEInItsRolesTau(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	assert.InDelta(t, freshnessWeight, blendedScore(client.ScoredId{Id: v7At(now, 1), Role: "traveler"}, now), 1e-6)
+	assert.InDelta(t, freshnessWeight*math.Exp(-1), blendedScore(client.ScoredId{Id: v7At(now.Add(-travelerTauDays*day), 1), Role: "traveler"}, now), 1e-6)
+	assert.InDelta(t, freshnessWeight*math.Exp(-1), blendedScore(client.ScoredId{Id: v7At(now.Add(-localTauDays*day), 1), Role: "local"}, now), 1e-6)
+	// a role that's neither fades as a traveler's
+	assert.InDelta(t, freshnessWeight*math.Exp(-1), blendedScore(client.ScoredId{Id: v7At(now.Add(-travelerTauDays*day), 1)}, now), 1e-6)
+}
+
+func TestFreshnessOfAPostFromAheadOfTheClockIsWhole(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	assert.InDelta(t, freshnessWeight, blendedScore(client.ScoredId{Id: v7At(now.Add(time.Minute), 1)}, now), 1e-6)
+}
+
+func TestBlendedScoreIsCosineAndFreshnessByTheirWeights(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	post := client.ScoredId{Id: v7At(now, 1), Score: 0.5, Role: "local"}
+	assert.InDelta(t, cosineWeight*0.5+freshnessWeight*1, blendedScore(post, now), 1e-6)
+}
+
+func TestRecommendedPostsRankANewPostAboveAnOldOneALittleMoreAlike(t *testing.T) {
+	now := time.Now()
+	fresh := client.ScoredId{Id: v7At(now, 1), Score: 0.6, Role: "traveler"}
+	old := client.ScoredId{Id: v7At(now.Add(-90*24*time.Hour), 2), Score: 0.7, Role: "traveler"}
+	milvus := &fakeMilvus{byCentroid: map[float32][]client.ScoredId{1: {old, fresh}}}
+	found, err := pagedService(milvus).RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{fresh.Id, old.Id}, idsOf(found))
+}
+
+func TestRecommendedPostsBlendTheNearerCentroidsCosine(t *testing.T) {
+	now := time.Now()
+	id := v7At(now, 1)
+	milvus := &fakeMilvus{byCentroid: map[float32][]client.ScoredId{
+		1: {{Id: id, Score: 0.4, Role: "local"}},
+		3: {{Id: id, Score: 0.8, Role: "local"}},
+	}}
+	found, err := pagedService(milvus).RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	assert.InDelta(t, blendedScore(client.ScoredId{Id: id, Score: 0.8, Role: "local"}, now), found[0].Score, 1e-4)
+}
+
+func TestRecommendedPostsAreSearchedSinceTheRecentDays(t *testing.T) {
+	milvus := &fakeMilvus{}
+	before := time.Now()
+	_, err := pagedService(milvus).RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
+	require.NoError(t, err)
+	require.Len(t, milvus.sinces, 3)
+	for _, since := range milvus.sinces {
+		assert.WithinDuration(t, before.AddDate(0, 0, -recentDays), since, time.Minute)
+	}
 }
