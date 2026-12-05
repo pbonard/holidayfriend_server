@@ -52,7 +52,7 @@ func NewServer() {
 	exitOnError(err, "fail to connect to milvus")
 	defer m.Close(context.Background())
 
-	// the places' k-means centroids airflow writes, and the posts each one found, kept a while
+	// the places' k-means vectors airflow writes, and the posts each one found, kept a while
 	v, err := client.NewValkeyClient()
 	exitOnError(err, "fail to connect to valkey")
 	defer v.Close()

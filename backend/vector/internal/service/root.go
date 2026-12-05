@@ -16,10 +16,10 @@ type Service interface {
 	// of its country. the nearest first, none when it isn't indexed yet
 	RelatedPosts(ctx context.Context, id uuid.UUID, role, country, city string, limit int) ([]uuid.UUID, error)
 	// RecommendedPosts is the posts of the place most like the person's tastes, by locals and travelers both: the
-	// place's k-means centroids nearest the tastes, of its country or global when it has none, then the posts of the
-	// place nearest each, kept in valkey a while. the best first, by how alike and how new they are (blendedScore),
+	// place's k-means vectors nearest the tastes, of its country or global when it has none, then the posts of the
+	// place alone nearest each, kept in valkey a while. the best first, by how alike and how new they are (blendedScore),
 	// limit of them after the post of cursor, the last of the page before: from the first for uuid.Nil, or one no
-	// longer in the list. none when no place has centroids yet
+	// longer in the list. none when no place has vectors yet
 	RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error)
 	// IndexProfile saves the answered fields of the user's profile as it is now as their slot 0 taste, or takes it
 	// out when the profile is gone or none is answered. doing it again is fine, like IndexPost

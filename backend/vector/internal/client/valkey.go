@@ -15,20 +15,21 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// kmeansPrefix is airflow/kmeans/kmeans.py's KEY_PREFIX: a place's centroids are under it, a day's k-means of its
+// kmeansPrefix is airflow/kmeans/kmeans.py's KEY_PREFIX: a place's vectors are under it, a day's k-means of its
 // recent posts
 const kmeansPrefix = "holidayfriend:kmeans"
 
-// recommendedPrefix is of the posts a centroid found, under its place and index as its key is
+// recommendedPrefix is of the posts a centroid found, under the place they were searched in and the centroid's index
 const recommendedPrefix = "holidayfriend:recommended"
 
-// recommendedTTL is how long a centroid's posts are kept: new posts show by then, and a centroid of yesterday's index
-// is of the same taste as today's, as long as the posts don't move much
-const recommendedTTL = time.Hour
+// recommendedTTL is how long a centroid's posts are kept: new posts show by then. the key is the index alone, so when a
+// place's vectors change, the daily run's or ones it starts or stops borrowing, the posts of the old index's taste
+// show this long at most, as the vectors themselves (vectorsCacheTTL)
+const recommendedTTL = 10 * time.Minute
 
-// centroidsCacheTTL bounds the client side cache of a place's centroids, 128 KiB read for every recommendation.
+// vectorsCacheTTL bounds the client side cache of a place's vectors, 128 KiB read for every recommendation.
 // valkey says when a key is set again, this is in case it can't
-const centroidsCacheTTL = 10 * time.Minute
+const vectorsCacheTTL = 10 * time.Minute
 
 // scoredIdSize is a post's id, its score as a little endian float32 and its role's byte
 const scoredIdSize = 16 + 4 + 1
@@ -39,20 +40,20 @@ const (
 	travelerByte = 1
 )
 
-// Kmeans is a place's centroids, each of Dimension numbers of length 1, the index of each its taste's
+// Kmeans is a place's vectors, each of Dimension numbers of length 1, the index of each its taste's
 type Kmeans struct {
-	Place     Place
-	Centroids [][]float32
+	Place   Place
+	Vectors [][]float32
 }
 
 type ValkeyClient interface {
-	// FindKmeans is the centroids of the most specific of the place, its country and global that has them, nil when
+	// FindKmeans is the vectors of the most specific of the place, its country and global that has them, nil when
 	// none has
 	FindKmeans(ctx context.Context, place Place) (*Kmeans, error)
-	// FindRecommended is the posts saved for the place's centroid of index, the nearest first. found is false when
-	// there are none or they expired
+	// FindRecommended is the posts of the place saved for the centroid of index, the nearest first. found is false
+	// when there are none or they expired
 	FindRecommended(ctx context.Context, place Place, index int) (posts []ScoredId, found bool, err error)
-	// SaveRecommended keeps the posts the place's centroid of index found for recommendedTTL, none too
+	// SaveRecommended keeps the posts of the place the centroid of index found for recommendedTTL, none too
 	SaveRecommended(ctx context.Context, place Place, index int, posts []ScoredId) error
 	Close()
 }
@@ -83,19 +84,20 @@ func NewValkeyClient() (ValkeyClient, error) {
 func (c *valkeyClient) FindKmeans(ctx context.Context, place Place) (*Kmeans, error) {
 	for _, tried := range fallbackPlaces(place) {
 		key := kmeansKey(tried)
-		raw, err := c.client.DoCache(ctx, c.client.B().Get().Key(key).Cache(), centroidsCacheTTL).AsBytes()
+		//client side caching
+		raw, err := c.client.DoCache(ctx, c.client.B().Get().Key(key).Cache(), vectorsCacheTTL).AsBytes()
 		if valkey.IsValkeyNil(err) {
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("valkey: fail to get %s: %w", key, err)
 		}
-		centroids := decodeCentroids(raw)
-		if centroids == nil {
-			slog.Warn("a place's centroids aren't of Dimension numbers each", "key", key, "bytes", len(raw))
+		vectors := decodeVectors(raw)
+		if vectors == nil {
+			slog.Warn("a place's vectors aren't of Dimension numbers each", "key", key, "bytes", len(raw))
 			continue
 		}
-		return &Kmeans{Place: tried, Centroids: centroids}, nil
+		return &Kmeans{Place: tried, Vectors: vectors}, nil
 	}
 	return nil, nil
 }
@@ -159,26 +161,27 @@ func kmeansKey(place Place) string {
 	return kmeansPrefix + ":" + placeSuffix(place)
 }
 
+// recommendedKey is of the place's posts searched with the centroid of index
 func recommendedKey(place Place, index int) string {
 	return recommendedPrefix + ":" + placeSuffix(place) + ":" + strconv.Itoa(index)
 }
 
-// decodeCentroids is of kmeans.py's encode: the centroids' little endian float32s one after the other. nil when
-// they aren't whole centroids of Dimension numbers
-func decodeCentroids(raw []byte) [][]float32 {
+// decodeVectors is of kmeans.py's encode: the vectors' little endian float32s one after the other. nil when
+// they aren't whole vectors of Dimension numbers
+func decodeVectors(raw []byte) [][]float32 {
 	const size = Dimension * 4
 	if len(raw) == 0 || len(raw)%size != 0 {
 		return nil
 	}
-	centroids := make([][]float32, len(raw)/size)
-	for i := range centroids {
+	vectors := make([][]float32, len(raw)/size)
+	for i := range vectors {
 		centroid := make([]float32, Dimension)
 		for j := range centroid {
 			centroid[j] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*size+j*4:]))
 		}
-		centroids[i] = centroid
+		vectors[i] = centroid
 	}
-	return centroids
+	return vectors
 }
 
 // encodeScoredIds is each post's 16 bytes, then its score's little endian float32, then its role's byte: a role

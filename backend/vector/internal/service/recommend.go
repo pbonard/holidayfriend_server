@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// numberOfRecommendedKmeans is how many of the place's centroids, the nearest the person's tastes, the posts are found by
+// numberOfRecommendedKmeans is how many of the place's vectors, the nearest the person's tastes, the posts are found by
 const numberOfRecommendedKmeans = 3
 
 // numberOfPostsPerKmeans is how many posts a centroid's search finds and keeps, whatever a request's limit: the grpc
@@ -32,11 +32,13 @@ const (
 	travelerTauDays = 14.0
 )
 
-// recentDays is how old a post is recommended at most: the window the centroids are made of, airflow/kmeans/'s
+// recentDays is how old a post is recommended at most: the window the vectors are made of, airflow/kmeans/'s
 // KMEANS_RECENT_DAYS
 const recentDays = 180
 
 func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error) {
+	// the vectors say what the tastes are, of the place's own or borrowed from its country or global when it has
+	// too few posts. the posts searched are the place's all the same, of the city alone
 	kmeans, err := s.valkeyClient.FindKmeans(ctx, place)
 	if err != nil || kmeans == nil {
 		return nil, err
@@ -45,23 +47,23 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 	now := time.Now()
 	since := now.AddDate(0, 0, -recentDays)
 	best := map[uuid.UUID]client.ScoredId{}
-	for _, index := range nearestKmeanIndexes(tastes, kmeans.Centroids, numberOfRecommendedKmeans) {
-		// the posts kept for the centroid, or found in milvus and kept when there are none. valkey that fails is asked
-		// of milvus instead, a recommendation needn't wait for it
-		posts, found, err := s.valkeyClient.FindRecommended(ctx, kmeans.Place, index)
+	for _, index := range nearestKmeanIndexes(tastes, kmeans.Vectors, numberOfRecommendedKmeans) {
+		// the posts of the place kept for the centroid, or found in milvus and kept when there are none. valkey that
+		// fails is asked of milvus instead, a recommendation needn't wait for it
+		posts, found, err := s.valkeyClient.FindRecommended(ctx, place, index)
 		if err != nil {
-			slog.Warn("fail to read a centroid's posts, searching them", "err", err, "place", kmeans.Place, "index", index)
+			slog.Warn("fail to read a centroid's posts, searching them", "err", err, "place", place, "kmeans", kmeans.Place, "index", index)
 		}
 		if !found {
-			posts, err = s.milvusClient.SearchPlace(ctx, kmeans.Centroids[index], kmeans.Place, since, numberOfPostsPerKmeans)
+			posts, err = s.milvusClient.SearchPlace(ctx, kmeans.Vectors[index], place, since, numberOfPostsPerKmeans)
 			if err != nil {
 				return nil, err
 			}
-			if err := s.valkeyClient.SaveRecommended(ctx, kmeans.Place, index, posts); err != nil {
-				slog.Warn("fail to keep a centroid's posts", "err", err, "place", kmeans.Place, "index", index)
+			if err := s.valkeyClient.SaveRecommended(ctx, place, index, posts); err != nil {
+				slog.Warn("fail to keep a centroid's posts", "err", err, "place", place, "kmeans", kmeans.Place, "index", index)
 			}
 		}
-		// a post near two of the centroids counts by the nearer
+		// a post near two of the vectors counts by the nearer
 		for _, post := range posts {
 			if kept, ok := best[post.Id]; !ok || post.Score > kept.Score {
 				best[post.Id] = post
@@ -78,7 +80,7 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 		// the higher first, by id after so the same posts come in the same order
 		return cmp.Or(cmp.Compare(b.Score, a.Score), slices.Compare(a.Id[:], b.Id[:]))
 	})
-	// the list is made again for every page: a cursor whose centroids' posts were searched again since may be gone
+	// the list is made again for every page: a cursor whose vectors' posts were searched again since may be gone
 	// from it, the list starts over then and the client leaves out what it has
 	start := 0
 	if cursor != uuid.Nil {
@@ -104,12 +106,12 @@ func blendedScore(post client.ScoredId, now time.Time) float32 {
 	return float32(cosineWeight*float64(post.Score) + freshnessWeight*freshness)
 }
 
-// nearestKmeanIndexes is the indexes of the n centroids nearest any of the tastes, the nearest first: a centroid is as
+// nearestKmeanIndexes is the indexes of the n vectors nearest any of the tastes, the nearest first: a centroid is as
 // near as its nearest taste. all of them when there are n or fewer
-func nearestKmeanIndexes(tastes, centroids [][]float32, n int) []int {
-	similarities := make([]float32, len(centroids))
-	indexes := make([]int, len(centroids))
-	for i, centroid := range centroids {
+func nearestKmeanIndexes(tastes, vectors [][]float32, n int) []int {
+	similarities := make([]float32, len(vectors))
+	indexes := make([]int, len(vectors))
+	for i, centroid := range vectors {
 		indexes[i] = i
 		similarities[i] = float32(math.Inf(-1))
 		for _, taste := range tastes {
