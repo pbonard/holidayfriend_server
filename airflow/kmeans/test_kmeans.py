@@ -1,4 +1,4 @@
-"""python -m unittest test_centroids, with requirements.txt installed"""
+"""python -m unittest test_kmeans, with requirements.txt installed"""
 
 import json
 import os
@@ -8,7 +8,7 @@ from unittest import mock
 
 import numpy as np
 
-import centroids as c
+import kmeans as c
 
 NOW_MS = 1_790_000_000_000
 
@@ -247,9 +247,9 @@ class RunTest(unittest.TestCase):
         self.assertEqual(
             written,
             {
-                "holidayfriend:centroids:KR": 960,
-                "holidayfriend:centroids:KR:Busan": 896,
-                "holidayfriend:centroids:KR:Seoul": 64,
+                "holidayfriend:kmeans:KR": 960,
+                "holidayfriend:kmeans:KR:Busan": 896,
+                "holidayfriend:kmeans:KR:Seoul": 64,
             },
         )
         for key in written:
@@ -258,16 +258,16 @@ class RunTest(unittest.TestCase):
 
     def test_a_place_under_min_posts_is_left_as_it_is(self):
         rows, store = self.rows(), FakeStore()
-        store.data["holidayfriend:centroids:JP"] = b"yesterday's"
+        store.data["holidayfriend:kmeans:JP"] = b"yesterday's"
         written = c.run_country(FakePosts(rows), FakeMilvus(rows), store, PLACES, "JP", c.v7_cutoff(NOW_MS, 30), 100)
         self.assertEqual(written, {})
-        self.assertEqual(store.data, {"holidayfriend:centroids:JP": b"yesterday's"})
+        self.assertEqual(store.data, {"holidayfriend:kmeans:JP": b"yesterday's"})
 
     def test_a_key_takes_its_newest_max_posts(self):
         rows = self.rows()
         posts, milvus = FakePosts(rows), FakeMilvus(rows)
         written = c.run_country(posts, milvus, None, PLACES, "KR", c.v7_cutoff(NOW_MS, 30), 100)
-        self.assertEqual(written["holidayfriend:centroids:KR:Seoul"], 64)
+        self.assertEqual(written["holidayfriend:kmeans:KR:Seoul"], 64)
         self.assertEqual(posts.asked, [("KR", 100), ("KR:Busan", 100), ("KR:Seoul", 100), ("KR:Jeju", 100)])
         newest = [row["id"] for row in rows]
         # Jeju has no ids, so nothing to get
@@ -278,9 +278,9 @@ class RunTest(unittest.TestCase):
         seoul = [row["id"] for row in rows[:64]]
         milvus = FakeMilvus(rows, missing=seoul[:40])
         written = c.run_country(FakePosts(rows), milvus, store, PLACES, "KR", c.v7_cutoff(NOW_MS, 30), 20_000)
-        self.assertNotIn("holidayfriend:centroids:KR:Seoul", written)
-        self.assertNotIn("holidayfriend:centroids:KR:Seoul", store.data)
-        self.assertEqual(written["holidayfriend:centroids:KR"], 920)
+        self.assertNotIn("holidayfriend:kmeans:KR:Seoul", written)
+        self.assertNotIn("holidayfriend:kmeans:KR:Seoul", store.data)
+        self.assertEqual(written["holidayfriend:kmeans:KR"], 920)
 
     def test_posts_before_the_window_are_left_out(self):
         rows = self.rows()
@@ -316,14 +316,14 @@ class MainTest(unittest.TestCase):
         with (
             mock.patch.object(c, "mysql_client", return_value=mock.Mock(cursor=db.cursor)),
             mock.patch("pymilvus.MilvusClient") as milvus,
-            mock.patch.dict(os.environ, {"CENTROIDS_NOW_MS": str(NOW_MS)}),
+            mock.patch.dict(os.environ, {"KMEANS_NOW_MS": str(NOW_MS)}),
             mock.patch("builtins.print") as printed,
         ):
             c.main(["list"])
         # every country has MIN_POSTS here
         self.assertEqual(len(json.loads(printed.call_args.args[0])), 200)
         self.assertEqual(len(db.executed), 200)
-        # the cutoff of CENTROIDS_NOW_MS, 180 days before it
+        # the cutoff of KMEANS_NOW_MS, 180 days before it
         self.assertEqual(db.executed[0][1][1], uuid.UUID(c.v7_cutoff(NOW_MS, 180)).bytes)
         milvus.assert_not_called()
 
@@ -331,7 +331,7 @@ class MainTest(unittest.TestCase):
         for args in ([], ["country"], ["city", "KR"], ["global", "KR"]):
             with self.assertRaises(SystemExit):
                 c.main(args)
-        with mock.patch.dict(os.environ, {"CENTROIDS_MAX_POSTS": "63"}), self.assertRaises(SystemExit):
+        with mock.patch.dict(os.environ, {"KMEANS_MAX_POSTS": "63"}), self.assertRaises(SystemExit):
             c.main(["global"])
 
 

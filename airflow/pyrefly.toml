@@ -1,9 +1,9 @@
-# the ide's type checker reads the venv's packages: airflow for the dags, the job's requirements for centroids/.
+# the ide's type checker reads the venv's packages: airflow for the dags, the job's requirements for kmeans/.
 #   python3.12 -m venv .venv
 #   .venv/bin/pip install "apache-airflow==3.2.2" apache-airflow-providers-cncf-kubernetes \
 #     --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.2.2/constraints-3.12.txt
-#   .venv/bin/pip install -r centroids/requirements.txt
+#   .venv/bin/pip install -r kmeans/requirements.txt
 python-interpreter-path = ".venv/bin/python"
-# test_centroids imports centroids as the pod runs it, from its own folder
-search-path = ["centroids", "dags"]
+# test_kmeans imports kmeans as the pod runs it, from its own folder
+search-path = ["kmeans", "dags"]
 project-excludes = [".venv/**"]

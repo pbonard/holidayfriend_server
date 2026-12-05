@@ -17,12 +17,13 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def get_image_line_split(image: str) -> re.Pattern:
-    # matches `image: "backend/auth:<tag>"` and the unquoted `image: flink/<job>:<tag>`
-    return re.compile(r'(image: "?)' + re.escape(image) + r':([^"\s]+)')
+    # matches `image: "backend/auth:<tag>"` and the unquoted `image: flink/<job>:<tag>` of a values.yaml, and a dag's
+    # `IMAGE = "holidayfriend/kmeans:<tag>"`
+    return re.compile(r'(image: "?|IMAGE = ")' + re.escape(image) + r':([^"\s]+)')
 
 
-def get_helm_values_tag(values: str, image: str) -> str:
-    """The tag the image has in values.yaml, the image must appear exactly once."""
+def get_tag(values: str, image: str) -> str:
+    """The tag the image has in the file, the image must appear exactly once."""
     matches = get_image_line_split(image).findall(values)
     if len(matches) != 1:
         raise ValueError(f"expected exactly one image line for {image}, found {len(matches)}")
@@ -50,21 +51,21 @@ def plan(
     tag = sha[:7]
     written = []
     for image in images:
-        helm_values_tag = get_helm_values_tag(values, image)
-        if helm_values_tag == tag:
+        current_tag = get_tag(values, image)
+        if current_tag == tag:
             print(f"{image} is already at {tag}, don't need to rewrite")
             continue
         # a later push can deploy first, an older build must not replace a newer tag
-        if is_older(sha, helm_values_tag):
-            print(f"skip: this build's commit ({tag}) is older than the one already in values.yaml ({helm_values_tag}), "
-                  f"we don't overwrite")
+        if is_older(sha, current_tag):
+            print(f"skip: this build's commit ({tag}) is older than {image}'s ({current_tag}), we don't overwrite")
             continue
         values = replace_tag(values, image, tag)
         written.append(image)
     return values, written
 
 
-def deploy(helm_values_path: str, images: list[str], sha: str, branch: str) -> None:
+def deploy(files: dict[str, list[str]], sha: str, branch: str) -> None:
+    """Writes the tag of each file's images, the files are paths in the repository."""
     tag = sha[:7]
     git("config", "user.name", "github-actions[bot]")
     git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
@@ -72,13 +73,17 @@ def deploy(helm_values_path: str, images: list[str], sha: str, branch: str) -> N
     # pushes made close together race on the branch, a rejected push resets and redoes every edit on the new tip
     for _ in range(ATTEMPTS):
         git("pull", "--rebase", "--quiet", "origin", branch)
-        with open(helm_values_path) as f:
-            values, written = plan(f.read(), images, sha)
+        written = []
+        for path, images in files.items():
+            with open(path) as f:
+                values, file_written = plan(f.read(), images, sha)
+            if file_written:
+                with open(path, "w") as f:
+                    f.write(values)
+                written += file_written
         if not written:
             print("nothing to deploy")
             return
-        with open(helm_values_path, "w") as f:
-            f.write(values)
 
         # one commit for the whole push, the deployed images are listed in the body
         git("commit", "-qa", "-m", f"deploy: {tag}", "-m", "\n".join(written))
@@ -93,16 +98,19 @@ def deploy(helm_values_path: str, images: list[str], sha: str, branch: str) -> N
     sys.exit(f"could not push the tags after {ATTEMPTS} attempts")
 
 
-def deployed_images(services: list[dict]) -> list[str]:
-    """The images of values.yaml among the services. one with "deploy": false has none there, like the centroids job's,
-    which its dag names"""
-    return [s["image"] for s in services if s.get("deploy", True)]
+def deploy_files(services: list[dict], helm_values_path: str) -> dict[str, list[str]]:
+    """The services' images by the file that names them: values.yaml's, or the service's "file", like the kmeans
+    job's dag"""
+    files: dict[str, list[str]] = {}
+    for s in services:
+        files.setdefault(s.get("file", helm_values_path), []).append(s["image"])
+    return files
 
 
 def main() -> None:
     # every changed service was built, so all of them are deployed
-    images = deployed_images(json.loads(os.environ["SERVICES"]))
-    deploy(os.environ["HELM_VALUES_PATH"], images, os.environ["GITHUB_SHA"], os.environ["GITHUB_REF_NAME"])
+    files = deploy_files(json.loads(os.environ["SERVICES"]), os.environ["HELM_VALUES_PATH"])
+    deploy(files, os.environ["GITHUB_SHA"], os.environ["GITHUB_REF_NAME"])
 
 
 if __name__ == "__main__":
