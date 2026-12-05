@@ -249,3 +249,14 @@ func TestRecommendedPostsBlendTheNearerCentroidsCosine(t *testing.T) {
 	require.Len(t, found, 1)
 	assert.InDelta(t, blendedScore(client.ScoredId{Id: id, Score: 0.8, Role: "local"}, now), found[0].Score, 1e-4)
 }
+
+func TestRecommendedPostsAreSearchedSinceTheRecentDays(t *testing.T) {
+	milvus := &fakeMilvus{}
+	before := time.Now()
+	_, err := pagedService(milvus).RecommendedPosts(context.Background(), tastes, seoul, uuid.Nil, 10)
+	require.NoError(t, err)
+	require.Len(t, milvus.sinces, 3)
+	for _, since := range milvus.sinces {
+		assert.WithinDuration(t, before.AddDate(0, 0, -recentDays), since, time.Minute)
+	}
+}

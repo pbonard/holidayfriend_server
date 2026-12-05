@@ -32,11 +32,18 @@ const (
 	travelerTauDays = 14.0
 )
 
+// recentDays is how old a post is recommended at most: the window the centroids are made of, airflow/kmeans/'s
+// KMEANS_RECENT_DAYS
+const recentDays = 180
+
 func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error) {
 	kmeans, err := s.valkeyClient.FindKmeans(ctx, place)
 	if err != nil || kmeans == nil {
 		return nil, err
 	}
+	// the one time of the request: the posts searched since its window, and how fresh each is
+	now := time.Now()
+	since := now.AddDate(0, 0, -recentDays)
 	best := map[uuid.UUID]client.ScoredId{}
 	for _, index := range nearestKmeanIndexes(tastes, kmeans.Centroids, numberOfRecommendedKmeans) {
 		// the posts kept for the centroid, or found in milvus and kept when there are none. valkey that fails is asked
@@ -46,7 +53,7 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 			slog.Warn("fail to read a centroid's posts, searching them", "err", err, "place", kmeans.Place, "index", index)
 		}
 		if !found {
-			posts, err = s.milvusClient.SearchPlace(ctx, kmeans.Centroids[index], kmeans.Place, numberOfPostsPerKmeans)
+			posts, err = s.milvusClient.SearchPlace(ctx, kmeans.Centroids[index], kmeans.Place, since, numberOfPostsPerKmeans)
 			if err != nil {
 				return nil, err
 			}
@@ -62,7 +69,6 @@ func (s *service) RecommendedPosts(ctx context.Context, tastes [][]float32, plac
 		}
 	}
 	// blended now and not kept: a post's freshness changes as it gets older
-	now := time.Now()
 	merged := make([]client.ScoredId, 0, len(best))
 	for _, post := range best {
 		post.Score = blendedScore(post, now)

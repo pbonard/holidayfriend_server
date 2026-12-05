@@ -3,6 +3,7 @@ package client
 import (
 	"backend/vector/internal/dto"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -87,9 +88,9 @@ type MilvusClient interface {
 	// SearchRelated is the ids of the posts most like the vector, the nearest first, without the post of excludedId:
 	// the one seen, the nearest of all
 	SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error)
-	// SearchPlace is the posts of the place most like the vector, the nearest first, by locals and travelers both,
-	// each with its role
-	SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error)
+	// SearchPlace is the posts of the place made since most like the vector, the nearest first, by locals and
+	// travelers both, each with its role
+	SearchPlace(ctx context.Context, vector []float32, place Place, since time.Time, limit int) ([]ScoredId, error)
 	Close(ctx context.Context) error
 }
 
@@ -187,8 +188,8 @@ func (c *milvusClient) SearchRelated(ctx context.Context, relatedTo Related, exc
 	return ids, nil
 }
 
-func (c *milvusClient) SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error) {
-	return c.search(ctx, searchOption(vector, placeFilter(place), limit, "role"))
+func (c *milvusClient) SearchPlace(ctx context.Context, vector []float32, place Place, since time.Time, limit int) ([]ScoredId, error) {
+	return c.search(ctx, searchOption(vector, recentPlaceFilter(place, since), limit, "role"))
 }
 
 func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOption) ([]ScoredId, error) {
@@ -261,6 +262,27 @@ func searchOption(vector []float32, filter string, limit int, outputFields ...st
 func relatedFilter(relatedTo Related, excludedId uuid.UUID) string {
 	return fmt.Sprintf("id != %s and role == %s and %s",
 		quoted(excludedId.String()), quoted(relatedTo.Role), placeFilter(Place{Country: relatedTo.Country, City: relatedTo.City}))
+}
+
+// recentPlaceFilter is of the place's posts made since: a v7 id starts with its millisecond, and milvus keeps the ids
+// as their strings, which sort as the ids do
+func recentPlaceFilter(place Place, since time.Time) string {
+	filter := fmt.Sprintf("id >= %s", quoted(v7Since(since).String()))
+	if placed := placeFilter(place); placed != "" {
+		filter += " and " + placed
+	}
+	return filter
+}
+
+// v7Since is the smallest v7 id of the millisecond: every post id made since is at or above it. as kmeans.py's
+// v7_cutoff and holidayfriend-server's v7_days_before
+func v7Since(at time.Time) uuid.UUID {
+	var id uuid.UUID
+	// the millisecond, then version 7
+	binary.BigEndian.PutUint64(id[:8], uint64(max(at.UnixMilli(), 0))<<16|0x7000)
+	// variant 10, the rest zeros
+	id[8] = 0x80
+	return id
 }
 
 // placeFilter is "" for anywhere, with the inverted index of the place's field else

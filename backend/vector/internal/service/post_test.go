@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -40,7 +41,9 @@ type fakeMilvus struct {
 	// SearchPlace's, by the centroid's index: its first number
 	byCentroid    map[float32][]client.ScoredId
 	placeSearches []placeSearch
-	placeErr      error
+	// apart from placeSearches: the time a search is since is the request's
+	sinces   []time.Time
+	placeErr error
 }
 
 func (m *fakeMilvus) UpsertPost(_ context.Context, post client.IndexedPost) error {
@@ -64,8 +67,9 @@ func (m *fakeMilvus) SearchRelated(_ context.Context, relatedTo client.Related, 
 	return copyIds(ids), nil
 }
 
-func (m *fakeMilvus) SearchPlace(_ context.Context, vector []float32, place client.Place, limit int) ([]client.ScoredId, error) {
+func (m *fakeMilvus) SearchPlace(_ context.Context, vector []float32, place client.Place, since time.Time, limit int) ([]client.ScoredId, error) {
 	m.placeSearches = append(m.placeSearches, placeSearch{vector: vector, place: place, limit: limit})
+	m.sinces = append(m.sinces, since)
 	if m.placeErr != nil {
 		return nil, m.placeErr
 	}
