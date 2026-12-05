@@ -117,6 +117,30 @@ pub async fn select_behavioral_for_update(
     .await
 }
 
+/// Every taste of the user, the profile's too, in no order. the age by the database's clock, as
+/// select_behavioral_for_update's
+pub async fn select_all(
+    conn: &mut impl Queryable,
+    user_id: Uuid,
+) -> mysql_async::Result<Vec<Taste>> {
+    conn.exec_map(
+        r"-- sql
+    SELECT slot, vector, weight, TIMESTAMPDIFF(MICROSECOND, updated_at, CURRENT_TIMESTAMP(6))
+    FROM user_taste
+    WHERE user_id = :user_id",
+        params! {
+            "user_id" => user_id.as_bytes().to_vec(),
+        },
+        |(slot, vector, weight, age_micros): (u8, Vec<u8>, f32, i64)| Taste {
+            slot,
+            vector: from_bytes(&vector),
+            weight,
+            age_days: age_micros as f64 / MICROS_PER_DAY,
+        },
+    )
+    .await
+}
+
 const MICROS_PER_DAY: f64 = 24.0 * 60.0 * 60.0 * 1_000_000.0;
 
 /// Of a slot that isn't there is fine

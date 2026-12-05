@@ -10,7 +10,6 @@ mod place;
 mod post;
 mod profile;
 mod taste;
-mod vector_client;
 
 use std::{env, time::Duration};
 
@@ -28,7 +27,6 @@ use tokio_util::sync::CancellationToken;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
 use tracing_subscriber::EnvFilter;
-use vector_client::VectorClient;
 
 fn required_env(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| {
@@ -38,7 +36,7 @@ fn required_env(name: &str) -> String {
 }
 
 /// What the handlers share: most only need the database, sending an invite asks chat too, reporting a post kafka,
-/// the related posts the vector service.
+/// the related and recommended posts the vector service: chat and the vector service through the grpc client.
 /// the report consumer gets it too, as a handler would
 #[derive(Clone)]
 pub struct AppState {
@@ -46,7 +44,6 @@ pub struct AppState {
     grpc_client: GrpcClient,
     producer: Producer,
     moderation: ModerationClient,
-    vector: VectorClient,
 }
 
 impl FromRef<AppState> for Pool {
@@ -73,12 +70,6 @@ impl FromRef<AppState> for ModerationClient {
     }
 }
 
-impl FromRef<AppState> for VectorClient {
-    fn from_ref(state: &AppState) -> Self {
-        state.vector.clone()
-    }
-}
-
 fn init_tracing() {
     // confluent-kafka logs every fetch at info under fetch_diag, twice a second even when there's nothing
     let filter = EnvFilter::try_from_default_env()
@@ -98,12 +89,12 @@ async fn main() {
         grpc_client: GrpcClient::connect_lazy(GrpcClientConfig {
             // chat in this namespace, its grpc port: http://chat.holidayfriend.svc.cluster.local:50051
             chat_url: required_env("CHAT_GRPC_URL"),
+            // the vector service in this namespace, its grpc port through the service's port 80
+            vector_url: required_env("VECTOR_GRPC_URL"),
             timeout: Duration::from_secs(3),
         }),
         producer: kafka::producer::new("holidayfriend-server"),
         moderation: ModerationClient::from_env(),
-        // the vector service in this namespace, its grpc port through the service's port 80
-        vector: VectorClient::connect_lazy(required_env("VECTOR_GRPC_URL"), Duration::from_secs(3)),
     };
 
     // SIGTERM from kubernetes or ctrl-c: the server stops taking requests and finishes its own, the consumer leaves
@@ -165,6 +156,7 @@ async fn main() {
                 .route("/list", get(post::list))
                 .route("/user", get(post::list_by_user))
                 .route("/related", get(post::list_related))
+                .route("/recommended", get(post::list_recommended))
                 .route("/report", post(post::report))
                 .route("/dwell", post(post::dwell))
                 .route(

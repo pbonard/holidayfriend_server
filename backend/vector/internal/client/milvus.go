@@ -30,6 +30,18 @@ type Related struct {
 	City string
 }
 
+// Place is where a search's posts are: "" city for anywhere in the country, "" country too for anywhere at all
+type Place struct {
+	Country string
+	City    string
+}
+
+// ScoredId is a post a search found, with its cosine similarity to what was searched for
+type ScoredId struct {
+	Id    uuid.UUID
+	Score float32
+}
+
 // IndexedPost is a post as it's indexed: its vector, and what a search filters by
 type IndexedPost struct {
 	Id        uuid.UUID
@@ -73,6 +85,8 @@ type MilvusClient interface {
 	// SearchRelated is the ids of the posts most like the vector, the nearest first, without the post of excludedId:
 	// the one seen, the nearest of all
 	SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error)
+	// SearchPlace is the posts of the place most like the vector, the nearest first, by locals and travelers both
+	SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error)
 	Close(ctx context.Context) error
 }
 
@@ -159,13 +173,29 @@ func (c *milvusClient) FindVector(ctx context.Context, id uuid.UUID) ([]float32,
 }
 
 func (c *milvusClient) SearchRelated(ctx context.Context, relatedTo Related, excludedId uuid.UUID, limit int) ([]uuid.UUID, error) {
+	found, err := c.search(ctx, searchOption(relatedTo.Vector, relatedFilter(relatedTo, excludedId), limit))
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(found))
+	for i, scored := range found {
+		ids[i] = scored.Id
+	}
+	return ids, nil
+}
+
+func (c *milvusClient) SearchPlace(ctx context.Context, vector []float32, place Place, limit int) ([]ScoredId, error) {
+	return c.search(ctx, searchOption(vector, placeFilter(place), limit))
+}
+
+func (c *milvusClient) search(ctx context.Context, option milvusclient.SearchOption) ([]ScoredId, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	results, err := c.client.Search(ctx, searchOption(relatedTo, excludedId, limit))
+	results, err := c.client.Search(ctx, option)
 	if err != nil {
 		return nil, fmt.Errorf("milvus: fail to search posts: %w", err)
 	}
-	var ids []uuid.UUID
+	var found []ScoredId
 	// one result for the one vector
 	for _, result := range results {
 		if result.Err != nil {
@@ -180,10 +210,11 @@ func (c *milvusClient) SearchRelated(ctx context.Context, relatedTo Related, exc
 			if err != nil {
 				return nil, fmt.Errorf("milvus has a post of id %s: %w", id, err)
 			}
-			ids = append(ids, parsed)
+			// COSINE's, the larger the nearer
+			found = append(found, ScoredId{Id: parsed, Score: result.Scores[i]})
 		}
 	}
-	return ids, nil
+	return found, nil
 }
 
 func (c *milvusClient) Close(ctx context.Context) error {
@@ -202,22 +233,34 @@ func upsertOption(post IndexedPost) milvusclient.UpsertOption {
 		WithFloatVectorColumn("vector", Dimension, [][]float32{post.Vector})
 }
 
-func searchOption(relatedTo Related, excludedId uuid.UUID, limit int) milvusclient.SearchOption {
-	return milvusclient.NewSearchOption(postCollection, limit, []entity.Vector{entity.FloatVector(relatedTo.Vector)}).
+// searchOption of filter "" is of every post
+func searchOption(vector []float32, filter string, limit int) milvusclient.SearchOption {
+	option := milvusclient.NewSearchOption(postCollection, limit, []entity.Vector{entity.FloatVector(vector)}).
 		WithANNSField("vector").
-		WithFilter(relatedFilter(relatedTo, excludedId)).
 		WithConsistencyLevel(entity.ClBounded)
+	if filter != "" {
+		option = option.WithFilter(filter)
+	}
+	return option
 }
 
 // relatedFilter writes strings as json does, as milvus reads them. the rest, like the viewer's own posts, the client
 // hides
 func relatedFilter(relatedTo Related, excludedId uuid.UUID) string {
-	field, value := "countries", relatedTo.Country
-	if relatedTo.City != "" {
-		field, value = "cities", indexedCity(relatedTo.Country, relatedTo.City)
+	return fmt.Sprintf("id != %s and role == %s and %s",
+		quoted(excludedId.String()), quoted(relatedTo.Role), placeFilter(Place{Country: relatedTo.Country, City: relatedTo.City}))
+}
+
+// placeFilter is "" for anywhere, with the inverted index of the place's field else
+func placeFilter(place Place) string {
+	switch {
+	case place.Country == "":
+		return ""
+	case place.City == "":
+		return fmt.Sprintf("ARRAY_CONTAINS(countries, %s)", quoted(place.Country))
+	default:
+		return fmt.Sprintf("ARRAY_CONTAINS(cities, %s)", quoted(indexedCity(place.Country, place.City)))
 	}
-	return fmt.Sprintf("id != %s and role == %s and ARRAY_CONTAINS(%s, %s)",
-		quoted(excludedId.String()), quoted(relatedTo.Role), field, quoted(value))
 }
 
 func quoted(s string) string {
@@ -249,7 +292,7 @@ func postSchema() *entity.Schema {
 		WithField(entity.NewField().WithName("vector").WithDataType(entity.FieldTypeFloatVector).WithDim(Dimension))
 }
 
-// placeIndexFields are SearchRelated's ARRAY_CONTAINS filter: an inverted index finds a place's posts without reading
+// placeIndexFields are placeFilter's ARRAY_CONTAINS: an inverted index finds a place's posts without reading
 // every post's places, so the search only goes over them
 var placeIndexFields = []string{"countries", "cities"}
 

@@ -356,7 +356,7 @@ pub struct PostWithPlaces {
 /// id, user_id, role, title, body, and every city of the post as a json array of places
 type PostRow = (Vec<u8>, Vec<u8>, String, String, String, String);
 
-/// A city's posts, newest first, `limit` of them older than `before`.
+/// A city's posts, newest first, `limit` of them older than `cursor`.
 /// a post's places are on its own shard, so the joins and the grouping by post id all stay in each shard.
 /// a city's posts are on every shard, vtgate asks them all and merges by id, which is the newest first since
 /// post ids are uuid v7.
@@ -364,7 +364,7 @@ pub async fn select_city_posts(
     conn: &mut Conn,
     country: &str,
     city: &str,
-    before: Option<Uuid>,
+    cursor: Option<Uuid>,
     limit: usize,
     body_preview: usize,
 ) -> mysql_async::Result<Vec<PostWithPlaces>> {
@@ -384,7 +384,7 @@ pub async fn select_city_posts(
     -- every city of the post, not only the one asked for
     JOIN post_place AS place ON place.post_id = post.id
     WHERE here.country = :country AND here.city = :city
-        AND (:before IS NULL OR post.id < :before)
+        AND (:cursor IS NULL OR post.id < :cursor)
     GROUP BY post.id
     ORDER BY post.id DESC
     LIMIT {limit}"
@@ -392,21 +392,21 @@ pub async fn select_city_posts(
             params! {
                 "country" => country,
                 "city" => city,
-                "before" => before.map(|before| before.as_bytes().to_vec()),
+                "cursor" => cursor.map(|cursor| cursor.as_bytes().to_vec()),
             },
         )
         .await?;
     Ok(rows.into_iter().map(post_with_places).collect())
 }
 
-/// A person's posts, newest first, `limit` of them older than `before`, each with every one of its cities.
+/// A person's posts, newest first, `limit` of them older than `cursor`, each with every one of its cities.
 /// the post_user_id lookup vindex sends it only to the shards that hold their posts, and KEY (user_id) (with the
 /// primary key innodb appends to it) finds them there in id order. vtgate merges the shards by id, the newest first
 /// since post ids are uuid v7
 pub async fn select_user_posts(
     conn: &mut Conn,
     user_id: Uuid,
-    before: Option<Uuid>,
+    cursor: Option<Uuid>,
     limit: usize,
     body_preview: usize,
 ) -> mysql_async::Result<Vec<PostWithPlaces>> {
@@ -424,14 +424,14 @@ pub async fn select_user_posts(
     FROM post
     JOIN post_place AS place ON place.post_id = post.id
     WHERE post.user_id = :user_id
-        AND (:before IS NULL OR post.id < :before)
+        AND (:cursor IS NULL OR post.id < :cursor)
     GROUP BY post.id
     ORDER BY post.id DESC
     LIMIT {limit}"
             ),
             params! {
                 "user_id" => user_id.as_bytes().to_vec(),
-                "before" => before.map(|before| before.as_bytes().to_vec()),
+                "cursor" => cursor.map(|cursor| cursor.as_bytes().to_vec()),
             },
         )
         .await?;

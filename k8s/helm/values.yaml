@@ -18,11 +18,14 @@ apps:
     kafka: true
     memoryRequests: "64Mi"
     memoryLimits: "128Mi"
-  # indexes the posts of the holidayfriend.vector topic in milvus and answers server's RelatedPosts over grpc
-  # (backend/vector), and embeds the profiles of the topic as their user_taste slot 0. no routePath: only server
-  # calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste, through server's grpc
+  # indexes the posts of the holidayfriend.vector topic in milvus and answers server's RelatedPosts and
+  # RecommendedPosts over grpc (backend/vector), and embeds the profiles of the topic as their user_taste slot 0. no
+  # routePath: only server calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste,
+  # through server's grpc
   vector:
     image: "holidayfriend/vector:31abab0"
     kafka: true
+    # the places' k-means centroids airflow writes, and the posts each one found, kept an hour
+    valkey: true
     memoryRequests: "64Mi"
     memoryLimits: "256Mi"

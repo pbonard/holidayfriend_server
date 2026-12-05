@@ -15,6 +15,12 @@ type Service interface {
 	// RelatedPosts is the posts most like the post of id by people of the role: of the city first, then of the rest
 	// of its country. the nearest first, none when it isn't indexed yet
 	RelatedPosts(ctx context.Context, id uuid.UUID, role, country, city string, limit int) ([]uuid.UUID, error)
+	// RecommendedPosts is the posts of the place most like the person's tastes, by locals and travelers both: the
+	// place's k-means centroids nearest the tastes, of its country or global when it has none, then the posts of the
+	// place nearest each, kept in valkey a while. the most alike first, limit of them after the post of cursor, the
+	// last of the page before: from the first for uuid.Nil, or one no longer in the list. none when no place has
+	// centroids yet
+	RecommendedPosts(ctx context.Context, tastes [][]float32, place client.Place, cursor uuid.UUID, limit int) ([]client.ScoredId, error)
 	// IndexProfile saves the answered fields of the user's profile as it is now as their slot 0 taste, or takes it
 	// out when the profile is gone or none is answered. doing it again is fine, like IndexPost
 	IndexProfile(ctx context.Context, userId uuid.UUID) error
@@ -24,12 +30,12 @@ type Service interface {
 }
 
 type service struct {
-	postClient      client.PostClient
-	profileClient   client.ProfileClient
+	grpcClient      client.GRPCClient
 	embeddingClient client.EmbeddingClient
 	milvusClient    client.MilvusClient
+	valkeyClient    client.ValkeyClient
 }
 
-func NewService(p client.PostClient, pr client.ProfileClient, e client.EmbeddingClient, m client.MilvusClient) Service {
-	return &service{postClient: p, profileClient: pr, embeddingClient: e, milvusClient: m}
+func NewService(g client.GRPCClient, e client.EmbeddingClient, m client.MilvusClient, k client.ValkeyClient) Service {
+	return &service{grpcClient: g, embeddingClient: e, milvusClient: m, valkeyClient: k}
 }

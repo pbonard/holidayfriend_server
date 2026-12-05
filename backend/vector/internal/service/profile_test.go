@@ -30,40 +30,47 @@ type appliedTaste struct {
 	weight          float32
 }
 
-type fakeProfileClient struct {
+type fakeGRPCClient struct {
+	post    *dto.Post
 	profile *dto.Profile
 	applied []appliedTaste
 	saved   []savedTaste
 	deleted []deletedTaste
 }
 
-func (c *fakeProfileClient) GetProfile(context.Context, uuid.UUID) (*dto.Profile, error) {
+func (c *fakeGRPCClient) GetPost(context.Context, uuid.UUID) (*dto.Post, error) {
+	return c.post, nil
+}
+
+func (c *fakeGRPCClient) Close() error { return nil }
+
+func (c *fakeGRPCClient) GetProfile(context.Context, uuid.UUID) (*dto.Profile, error) {
 	return c.profile, nil
 }
 
-func (c *fakeProfileClient) ApplyTaste(_ context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error {
+func (c *fakeGRPCClient) ApplyTaste(_ context.Context, userId, eventId uuid.UUID, postVector []float32, weight float32) error {
 	c.applied = append(c.applied, appliedTaste{userId: userId, eventId: eventId, postVector: postVector, weight: weight})
 	return nil
 }
 
-func (c *fakeProfileClient) ApplyProfileTaste(_ context.Context, userId, eventId, profileUserId uuid.UUID, weight float32) error {
+func (c *fakeGRPCClient) ApplyProfileTaste(_ context.Context, userId, eventId, profileUserId uuid.UUID, weight float32) error {
 	c.applied = append(c.applied, appliedTaste{userId: userId, eventId: eventId, profileUserId: profileUserId, weight: weight})
 	return nil
 }
 
-func (c *fakeProfileClient) SaveTaste(_ context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error {
+func (c *fakeGRPCClient) SaveTaste(_ context.Context, userId uuid.UUID, slot uint32, vector []float32, weight float32) error {
 	c.saved = append(c.saved, savedTaste{userId, slot, vector, weight})
 	return nil
 }
 
-func (c *fakeProfileClient) DeleteTaste(_ context.Context, userId uuid.UUID, slot uint32) error {
+func (c *fakeGRPCClient) DeleteTaste(_ context.Context, userId uuid.UUID, slot uint32) error {
 	c.deleted = append(c.deleted, deletedTaste{userId, slot})
 	return nil
 }
 
 func TestIndexProfileEmbedsTheAnsweredFieldsAsSlot0(t *testing.T) {
 	userId := uuid.UUID{15: 1}
-	profiles := &fakeProfileClient{profile: &dto.Profile{
+	profiles := &fakeGRPCClient{profile: &dto.Profile{
 		AboutMe:          "I cook",
 		Languages:        "Korean, English",
 		Obsession:        "  ",
@@ -72,7 +79,7 @@ func TestIndexProfileEmbedsTheAnsweredFieldsAsSlot0(t *testing.T) {
 		FunFact:          "I have a cat",
 	}}
 	embedding := &fakeEmbedding{}
-	require.NoError(t, NewService(&fakePostClient{}, profiles, embedding, &fakeMilvus{}).IndexProfile(context.Background(), userId))
+	require.NoError(t, NewService(profiles, embedding, &fakeMilvus{}, &fakeValkey{}).IndexProfile(context.Background(), userId))
 
 	assert.Equal(t, "About me: I cook\n"+
 		"Languages I speak: Korean, English\n"+
@@ -85,9 +92,9 @@ func TestIndexProfileEmbedsTheAnsweredFieldsAsSlot0(t *testing.T) {
 
 func TestIndexProfileDeletesSlot0OfAProfileWithNothingAnswered(t *testing.T) {
 	userId := uuid.UUID{15: 1}
-	profiles := &fakeProfileClient{profile: &dto.Profile{}}
+	profiles := &fakeGRPCClient{profile: &dto.Profile{}}
 	embedding := &fakeEmbedding{}
-	require.NoError(t, NewService(&fakePostClient{}, profiles, embedding, &fakeMilvus{}).IndexProfile(context.Background(), userId))
+	require.NoError(t, NewService(profiles, embedding, &fakeMilvus{}, &fakeValkey{}).IndexProfile(context.Background(), userId))
 
 	assert.Equal(t, []deletedTaste{{userId: userId, slot: 0}}, profiles.deleted)
 	assert.Empty(t, profiles.saved)
@@ -96,8 +103,8 @@ func TestIndexProfileDeletesSlot0OfAProfileWithNothingAnswered(t *testing.T) {
 
 func TestIndexProfileDeletesSlot0OfAProfileThatIsGone(t *testing.T) {
 	userId := uuid.UUID{15: 1}
-	profiles := &fakeProfileClient{}
-	require.NoError(t, NewService(&fakePostClient{}, profiles, &fakeEmbedding{}, &fakeMilvus{}).IndexProfile(context.Background(), userId))
+	profiles := &fakeGRPCClient{}
+	require.NoError(t, NewService(profiles, &fakeEmbedding{}, &fakeMilvus{}, &fakeValkey{}).IndexProfile(context.Background(), userId))
 
 	assert.Equal(t, []deletedTaste{{userId: userId, slot: 0}}, profiles.deleted)
 	assert.Empty(t, profiles.saved)
@@ -110,8 +117,8 @@ func (failingEmbedding) Embed(context.Context, string) ([]float32, error) {
 }
 
 func TestIndexProfileFailsWithTheEmbeddingAndSavesNothing(t *testing.T) {
-	profiles := &fakeProfileClient{profile: &dto.Profile{AboutMe: "I cook"}}
-	err := NewService(&fakePostClient{}, profiles, failingEmbedding{}, &fakeMilvus{}).IndexProfile(context.Background(), uuid.UUID{15: 1})
+	profiles := &fakeGRPCClient{profile: &dto.Profile{AboutMe: "I cook"}}
+	err := NewService(profiles, failingEmbedding{}, &fakeMilvus{}, &fakeValkey{}).IndexProfile(context.Background(), uuid.UUID{15: 1})
 	assert.Error(t, err)
 	assert.Empty(t, profiles.saved)
 	assert.Empty(t, profiles.deleted)

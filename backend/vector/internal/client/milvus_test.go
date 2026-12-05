@@ -75,3 +75,9 @@ func TestRelatedFilterQuotesWhatItIsGiven(t *testing.T) {
 		`id != "00000000-0000-0000-0000-000000000000" and role == "local\" or \"1\" == \"1" and ARRAY_CONTAINS(cities, "KR:Se\"oul")`,
 		relatedFilter(relatedTo, uuid.Nil))
 }
+
+func TestPlaceFilterIsTheCitysTheCountrysOrNone(t *testing.T) {
+	assert.Equal(t, `ARRAY_CONTAINS(cities, "CN:Xi'an")`, placeFilter(Place{Country: "CN", City: "Xi'an"}))
+	assert.Equal(t, `ARRAY_CONTAINS(countries, "CN")`, placeFilter(Place{Country: "CN"}))
+	assert.Equal(t, "", placeFilter(Place{}))
+}

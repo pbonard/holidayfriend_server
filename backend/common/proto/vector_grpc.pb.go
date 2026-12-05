@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	VectorService_RelatedPosts_FullMethodName = "/vectorservice.VectorService/RelatedPosts"
+	VectorService_RelatedPosts_FullMethodName     = "/vectorservice.VectorService/RelatedPosts"
+	VectorService_RecommendedPosts_FullMethodName = "/vectorservice.VectorService/RecommendedPosts"
 )
 
 // VectorServiceClient is the client API for VectorService service.
@@ -30,6 +31,7 @@ const (
 // posts are alike, vitess has the posts themselves
 type VectorServiceClient interface {
 	RelatedPosts(ctx context.Context, in *RelatedPostsRequest, opts ...grpc.CallOption) (*RelatedPostsResponse, error)
+	RecommendedPosts(ctx context.Context, in *RecommendedPostsRequest, opts ...grpc.CallOption) (*RecommendedPostsResponse, error)
 }
 
 type vectorServiceClient struct {
@@ -50,6 +52,16 @@ func (c *vectorServiceClient) RelatedPosts(ctx context.Context, in *RelatedPosts
 	return out, nil
 }
 
+func (c *vectorServiceClient) RecommendedPosts(ctx context.Context, in *RecommendedPostsRequest, opts ...grpc.CallOption) (*RecommendedPostsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecommendedPostsResponse)
+	err := c.cc.Invoke(ctx, VectorService_RecommendedPosts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // VectorServiceServer is the server API for VectorService service.
 // All implementations must embed UnimplementedVectorServiceServer
 // for forward compatibility.
@@ -58,6 +70,7 @@ func (c *vectorServiceClient) RelatedPosts(ctx context.Context, in *RelatedPosts
 // posts are alike, vitess has the posts themselves
 type VectorServiceServer interface {
 	RelatedPosts(context.Context, *RelatedPostsRequest) (*RelatedPostsResponse, error)
+	RecommendedPosts(context.Context, *RecommendedPostsRequest) (*RecommendedPostsResponse, error)
 	mustEmbedUnimplementedVectorServiceServer()
 }
 
@@ -70,6 +83,9 @@ type UnimplementedVectorServiceServer struct{}
 
 func (UnimplementedVectorServiceServer) RelatedPosts(context.Context, *RelatedPostsRequest) (*RelatedPostsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelatedPosts not implemented")
+}
+func (UnimplementedVectorServiceServer) RecommendedPosts(context.Context, *RecommendedPostsRequest) (*RecommendedPostsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecommendedPosts not implemented")
 }
 func (UnimplementedVectorServiceServer) mustEmbedUnimplementedVectorServiceServer() {}
 func (UnimplementedVectorServiceServer) testEmbeddedByValue()                       {}
@@ -110,6 +126,24 @@ func _VectorService_RelatedPosts_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _VectorService_RecommendedPosts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecommendedPostsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(VectorServiceServer).RecommendedPosts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: VectorService_RecommendedPosts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(VectorServiceServer).RecommendedPosts(ctx, req.(*RecommendedPostsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // VectorService_ServiceDesc is the grpc.ServiceDesc for VectorService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -120,6 +154,10 @@ var VectorService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RelatedPosts",
 			Handler:    _VectorService_RelatedPosts_Handler,
+		},
+		{
+			MethodName: "RecommendedPosts",
+			Handler:    _VectorService_RecommendedPosts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

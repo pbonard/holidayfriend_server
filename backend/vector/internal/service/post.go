@@ -13,7 +13,7 @@ import (
 const embeddedBody = 2_000
 
 func (s *service) IndexPost(ctx context.Context, id uuid.UUID) error {
-	post, err := s.postClient.GetPost(ctx, id)
+	post, err := s.grpcClient.GetPost(ctx, id)
 	if err != nil {
 		return err
 	}
