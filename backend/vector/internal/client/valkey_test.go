@@ -21,23 +21,23 @@ func TestKeysAreKmeansPysAndTheRecommendedUnderTheirPlaceAndIndex(t *testing.T) 
 	assert.Equal(t, "holidayfriend:kmeans:KR", kmeansKey(Place{Country: "KR"}))
 	assert.Equal(t, "holidayfriend:kmeans:global", kmeansKey(Place{}))
 	assert.Equal(t, "holidayfriend:recommended:KR:Seoul:7", recommendedKey(Place{Country: "KR", City: "Seoul"}, 7))
-	assert.Equal(t, "holidayfriend:recommended:global:0", recommendedKey(Place{}, 0))
+	assert.Equal(t, "holidayfriend:recommended:KR:0", recommendedKey(Place{Country: "KR"}, 0))
 }
 
-func TestCentroidsAreTheirLittleEndianFloat32sOneAfterTheOther(t *testing.T) {
+func TestVectorsAreTheirLittleEndianFloat32sOneAfterTheOther(t *testing.T) {
 	raw := make([]byte, 2*Dimension*4)
 	binary.LittleEndian.PutUint32(raw, math.Float32bits(1))
 	binary.LittleEndian.PutUint32(raw[(2*Dimension-1)*4:], math.Float32bits(-0.5))
-	centroids := decodeCentroids(raw)
-	require.Len(t, centroids, 2)
-	assert.Len(t, centroids[1], Dimension)
-	assert.Equal(t, float32(1), centroids[0][0])
-	assert.Equal(t, float32(-0.5), centroids[1][Dimension-1])
+	vectors := decodeVectors(raw)
+	require.Len(t, vectors, 2)
+	assert.Len(t, vectors[1], Dimension)
+	assert.Equal(t, float32(1), vectors[0][0])
+	assert.Equal(t, float32(-0.5), vectors[1][Dimension-1])
 }
 
-func TestCentroidsOfAnotherSizeAreNone(t *testing.T) {
-	assert.Nil(t, decodeCentroids(nil))
-	assert.Nil(t, decodeCentroids(make([]byte, Dimension*4+1)))
+func TestVectorsOfAnotherSizeAreNone(t *testing.T) {
+	assert.Nil(t, decodeVectors(nil))
+	assert.Nil(t, decodeVectors(make([]byte, Dimension*4+1)))
 }
 
 func TestScoredIdsReadBackFromTheirBytes(t *testing.T) {
