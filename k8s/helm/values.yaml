@@ -23,7 +23,7 @@ apps:
   # routePath: only server calls it, on its grpc port. no mysql: it reads a changed post or profile, and saves a taste,
   # through server's grpc
   vector:
-    image: "holidayfriend/vector:7e94f22"
+    image: "holidayfriend/vector:11dc931"
     kafka: true
     # the places' k-means centroids airflow writes, and the posts each one found, kept an hour
     valkey: true
