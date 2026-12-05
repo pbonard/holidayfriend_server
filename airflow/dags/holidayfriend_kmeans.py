@@ -22,7 +22,7 @@ VALKEY_CERT = "/cert/valkey"
 # airflow/kmeans/Dockerfile's: kmeans.py, its cities.json and requirements.txt's packages. a push that changes
 # airflow/kmeans/ builds it, .github/scripts/deploy_tags.py then writes its commit's tag here and argo cd syncs this
 # dag. a node pulls a tag once
-IMAGE = "holidayfriend/kmeans:latest"
+IMAGE = "holidayfriend/kmeans:563a736"
 
 # what every pod has. its arguments are kmeans.py's
 POD = dict(
