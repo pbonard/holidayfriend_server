@@ -39,13 +39,9 @@ func NewServer() {
 	exitOnError(err, "fail to connect to holidayfriend-server")
 	defer grpcClient.Close()
 
-	timeoutSeconds, err := strconv.Atoi(common.RequiredEnv("OLLAMA_TIMEOUT_SECONDS"))
-	exitOnError(err, "OLLAMA_TIMEOUT_SECONDS must be a number of seconds")
-	e := client.NewEmbeddingClient(
-		common.RequiredEnv("OLLAMA_URL"),
-		common.RequiredEnv("OLLAMA_EMBEDDING_MODEL"),
-		time.Duration(timeoutSeconds)*time.Second,
-	)
+	timeoutSeconds, err := strconv.Atoi(common.RequiredEnv("EMBEDDING_TIMEOUT_SECONDS"))
+	exitOnError(err, "EMBEDDING_TIMEOUT_SECONDS must be a number of seconds")
+	e := client.NewEmbeddingClient(common.RequiredEnv("EMBEDDING_URL"), time.Duration(timeoutSeconds)*time.Second)
 
 	// a server without milvus doesn't start, the pod restarts until it's there
 	m, err := client.NewMilvusClient(ctx, common.RequiredEnv("MILVUS_URL"))

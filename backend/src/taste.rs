@@ -59,7 +59,7 @@ struct Weakest {
 ///   - else into the first empty slot
 ///   - else in place of the slot of the least weight, after decay
 ///
-/// post_vector is of length 1, as ollama's /api/embed gives it, and so is every slot's: saved by this
+/// post_vector is of length 1, as the embedding service gives it (normalize), and so is every slot's: saved by this
 pub fn compute(tastes: &[Taste], post_vector: &[f32], event_weight: f32) -> NewTaste {
     let mut most_similar: Option<MostSimilar> = None;
     let mut weakest: Option<Weakest> = None;

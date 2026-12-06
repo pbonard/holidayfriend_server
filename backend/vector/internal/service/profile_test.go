@@ -113,7 +113,7 @@ func TestIndexProfileDeletesSlot0OfAProfileThatIsGone(t *testing.T) {
 type failingEmbedding struct{}
 
 func (failingEmbedding) Embed(context.Context, string) ([]float32, error) {
-	return nil, errors.New("ollama is away")
+	return nil, errors.New("embedding is away")
 }
 
 func TestIndexProfileFailsWithTheEmbeddingAndSavesNothing(t *testing.T) {

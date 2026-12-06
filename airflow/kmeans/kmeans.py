@@ -148,7 +148,7 @@ def decode(raw) -> np.ndarray | None:
 
 def fit(pages, previous: np.ndarray | None) -> tuple:
     """CLUSTERS unit centroids of the pages' vectors and how many there were, a page at a time: memory is one page
-    however many there are. the vectors are unit already, ollama's /api/embed gives them so and the vector service
+    however many there are. the vectors are unit already, the embedding service gives them so and the vector service
     keeps them as they come: k-means on them is cosine's, |a-b|^2 = 2 - 2cos. it starts from previous, or from
     k-means++ on the first page, which needs CLUSTERS posts or more. each page moves each centroid toward the posts
     nearest it, by their share of all the posts it has had so far: a running mean, so a later page counts no more than

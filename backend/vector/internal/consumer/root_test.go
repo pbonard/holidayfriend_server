@@ -102,7 +102,7 @@ func TestHandleIndexesTheProfileOfAnIndexProfileTask(t *testing.T) {
 
 func TestHandleSendsAFailedProfileToTheRetryJobWithItsTaskType(t *testing.T) {
 	userId := uuid.UUID{15: 1}
-	s, p := &fakeService{err: errors.New("ollama is away")}, &fakeProducer{}
+	s, p := &fakeService{err: errors.New("embedding is away")}, &fakeProducer{}
 	msg := record(userId[:], header(common.TaskTypeHeader, "index-profile"))
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
 
@@ -129,7 +129,7 @@ func TestHandleSkipsAnotherGroupsRetry(t *testing.T) {
 
 func TestHandleSendsAFirstFailureToTheRetryJobWithTheRecord(t *testing.T) {
 	id := uuid.UUID{15: 1}
-	s, p := &fakeService{err: errors.New("ollama is away")}, &fakeProducer{}
+	s, p := &fakeService{err: errors.New("embedding is away")}, &fakeProducer{}
 	msg := record(id[:], header(common.TaskTypeHeader, "index-post"))
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
 
@@ -139,7 +139,7 @@ func TestHandleSendsAFirstFailureToTheRetryJobWithTheRecord(t *testing.T) {
 	require.NoError(t, json.Unmarshal(p.sent[0].value, &e))
 	assert.Equal(t, "holidayfriend.vector:holidayfriend.vector:2:7", e.PartitionId)
 	assert.Equal(t, []byte(e.PartitionId), p.sent[0].key)
-	assert.Equal(t, "ollama is away", e.Reason)
+	assert.Equal(t, "embedding is away", e.Reason)
 	assert.Equal(t, Topic, e.Topic)
 	assert.Equal(t, id[:], e.Key)
 	assert.Equal(t, map[string][]byte{common.TaskTypeHeader: []byte("index-post")}, e.Headers)
@@ -148,7 +148,7 @@ func TestHandleSendsAFirstFailureToTheRetryJobWithTheRecord(t *testing.T) {
 
 func TestHandleSendsALaterFailureWithItsFirstPartitionId(t *testing.T) {
 	id := uuid.UUID{15: 1}
-	s, p := &fakeService{err: errors.New("ollama is away")}, &fakeProducer{}
+	s, p := &fakeService{err: errors.New("embedding is away")}, &fakeProducer{}
 	first := "holidayfriend.vector:holidayfriend.vector:0:3"
 	msg := record(id[:], header(common.PartitionIdHeader, first))
 	require.NoError(t, (&Consumer{service: s, producer: p}).handle(context.Background(), msg))
@@ -156,7 +156,7 @@ func TestHandleSendsALaterFailureWithItsFirstPartitionId(t *testing.T) {
 	require.Len(t, p.sent, 1)
 	var e common.RetryEvent
 	require.NoError(t, json.Unmarshal(p.sent[0].value, &e))
-	assert.Equal(t, common.RetryEvent{PartitionId: first, Reason: "ollama is away"}, e)
+	assert.Equal(t, common.RetryEvent{PartitionId: first, Reason: "embedding is away"}, e)
 }
 
 func TestHandleLeavesACancelledRecordUnmarked(t *testing.T) {

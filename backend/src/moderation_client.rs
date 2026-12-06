@@ -1,5 +1,5 @@
-//! Asks the ollama in the llm namespace whether a reported post breaks the policy, as howwasread-server's
-//! onlineconversation does for a conversation
+//! Asks the vllm in the ml namespace, an OpenAI-compatible chat api, whether a reported post breaks the policy, as
+//! howwasread-server's onlineconversation does for a conversation
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -8,9 +8,8 @@ use uuid::Uuid;
 
 use crate::required_env;
 
+/// fits vllm's --max-model-len of 8192 tokens with the policy and the verdict
 const MAX_FIELD_CHARS: usize = 6_000;
-/// tokens: the policy, a cut title and body, and the verdict
-const NUM_CTX: u32 = 8_192;
 
 /// always appended in code, so an edited policy can't drop the prompt injection guard
 const POLICY_SUFFIX: &str = r#"
@@ -34,8 +33,13 @@ struct ChatMessage {
 
 #[derive(Deserialize)]
 struct ChatResponse {
+    choices: Vec<Choice>,
+}
+
+#[derive(Deserialize)]
+struct Choice {
     message: ChatMessage,
-    done_reason: String,
+    finish_reason: String,
 }
 
 #[derive(Clone)]
@@ -48,20 +52,21 @@ pub struct ModerationClient {
 }
 
 impl ModerationClient {
-    /// Reads ollama, its timeout, the policy and its categories from the env (k8s/config-map.yaml), so they change
+    /// Reads the llm, its timeout, the policy and its categories from the env (k8s/config-map.yaml), so they change
     /// with a restart, not a new image. none of them has a default: a server without them stops at startup
     pub fn from_env() -> Self {
-        let url = required_env("OLLAMA_URL");
-        let model = required_env("OLLAMA_MODEL");
-        let timeout_seconds: u64 = required_env("OLLAMA_TIMEOUT_SECONDS")
-            .parse()
-            .unwrap_or_else(|err| {
-                tracing::error!(
-                    error = %err,
-                    "OLLAMA_TIMEOUT_SECONDS must be a number of seconds"
-                );
-                std::process::exit(1);
-            });
+        let url = required_env("LLM_URL");
+        let model = required_env("LLM_MODEL");
+        let timeout_seconds: u64 =
+            required_env("LLM_TIMEOUT_SECONDS")
+                .parse()
+                .unwrap_or_else(|err| {
+                    tracing::error!(
+                        error = %err,
+                        "LLM_TIMEOUT_SECONDS must be a number of seconds"
+                    );
+                    std::process::exit(1);
+                });
         let mut categories: Vec<String> = required_env("MODERATION_CATEGORIES")
             .split(',')
             .map(str::trim)
@@ -85,10 +90,10 @@ impl ModerationClient {
                 .timeout(Duration::from_secs(timeout_seconds))
                 .build()
                 .unwrap_or_else(|err| {
-                    tracing::error!(error = %err, "fail to build the ollama http client");
+                    tracing::error!(error = %err, "fail to build the llm http client");
                     std::process::exit(1);
                 }),
-            url: format!("{url}/api/chat"),
+            url: format!("{url}/v1/chat/completions"),
             model,
             policy: policy + POLICY_SUFFIX,
             schema: verdict_schema(&categories),
@@ -100,46 +105,56 @@ impl ModerationClient {
     }
 
     pub async fn evaluate(&self, fields: &[(&str, &str)]) -> Result<Verdict, String> {
-        let request = json!({
-            "model": self.model,
-            "stream": false,
-            "think": false,
-            "options": { "temperature": 0, "num_ctx": NUM_CTX },
-            "format": self.schema,
-            "messages": [
-                { "role": "system", "content": self.policy },
-                { "role": "user", "content": user_message(fields) },
-            ],
-        });
         let response = self
             .http
             .post(&self.url)
-            .json(&request)
+            .json(&self.request(fields))
             .send()
             .await
-            .map_err(|err| format!("ollama: fail to call chat: {err}"))?;
+            .map_err(|err| format!("llm: fail to call chat: {err}"))?;
         if !response.status().is_success() {
-            return Err(format!(
-                "ollama: chat returned status {}",
-                response.status()
-            ));
+            return Err(format!("llm: chat returned status {}", response.status()));
         }
         let response: ChatResponse = response
             .json()
             .await
-            .map_err(|err| format!("ollama: fail to read response: {err}"))?;
-        // "length" cuts the json off
-        if response.done_reason != "stop" {
-            return Err(format!("ollama: stopped with {:?}", response.done_reason));
-        }
-        // content is the verdict json as a string
-        serde_json::from_str(&response.message.content).map_err(|err| {
-            format!(
-                "ollama: fail to parse verdict ({}): {err}",
-                response.message.content
-            )
+            .map_err(|err| format!("llm: fail to read response: {err}"))?;
+        parse_verdict(response)
+    }
+
+    fn request(&self, fields: &[(&str, &str)]) -> Value {
+        json!({
+            "model": self.model,
+            "temperature": 0,
+            // the server constrains the output to the schema, so content is always a verdict unless it's cut off
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": { "name": "verdict", "schema": self.schema },
+            },
+            // qwen3's chat template skips the <think> block with enable_thinking false
+            "chat_template_kwargs": { "enable_thinking": false },
+            "messages": [
+                { "role": "system", "content": self.policy },
+                { "role": "user", "content": user_message(fields) },
+            ],
         })
     }
+}
+
+fn parse_verdict(response: ChatResponse) -> Result<Verdict, String> {
+    let [choice] = <[Choice; 1]>::try_from(response.choices)
+        .map_err(|choices| format!("llm: returned {} choices", choices.len()))?;
+    // "length" cuts the json off
+    if choice.finish_reason != "stop" {
+        return Err(format!("llm: stopped with {:?}", choice.finish_reason));
+    }
+    // content is the verdict json as a string
+    serde_json::from_str(&choice.message.content).map_err(|err| {
+        format!(
+            "llm: fail to parse verdict ({}): {err}",
+            choice.message.content
+        )
+    })
 }
 
 /// reason first, the model writes in field order so it explains before it decides
@@ -178,6 +193,58 @@ fn user_message(fields: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn client() -> ModerationClient {
+        ModerationClient {
+            http: reqwest::Client::new(),
+            url: String::new(),
+            model: "qwen3-8b".into(),
+            policy: "policy".into(),
+            schema: verdict_schema(&["none".into(), "scam".into()]),
+        }
+    }
+
+    fn response(content: &str, finish_reason: &str) -> ChatResponse {
+        serde_json::from_value(json!({
+            "choices": [{
+                "index": 0,
+                "message": { "role": "assistant", "content": content },
+                "finish_reason": finish_reason,
+            }],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn request_asks_for_the_schema_without_thinking() {
+        let request = client().request(&[("Title", "hi")]);
+        assert_eq!(request["model"], "qwen3-8b");
+        assert_eq!(request["temperature"], 0);
+        assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
+        assert_eq!(request["response_format"]["type"], "json_schema");
+        assert_eq!(
+            request["response_format"]["json_schema"]["schema"]["properties"]["category"]["enum"],
+            json!(["none", "scam"])
+        );
+        assert_eq!(request["messages"][0]["content"], "policy");
+    }
+
+    #[test]
+    fn parse_verdict_reads_the_content_string() {
+        let verdict = parse_verdict(response(
+            r#"{"reason":"sells a tour","category":"advertising","violation":true}"#,
+            "stop",
+        ))
+        .unwrap();
+        assert_eq!(verdict.category, "advertising");
+        assert!(verdict.violation);
+    }
+
+    #[test]
+    fn parse_verdict_rejects_a_cut_off_output() {
+        let err = parse_verdict(response(r#"{"reason":"lo"#, "length")).unwrap_err();
+        assert_eq!(err, r#"llm: stopped with "length""#);
+    }
 
     #[test]
     fn user_message_cuts_the_body_by_characters() {
